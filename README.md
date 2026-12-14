@@ -9,6 +9,12 @@ Run several AI coding agents from one web page.
 
 It runs on your own computer or server, inside Docker.
 
+![Chat: you talk to Right Hand, and see what each agent is doing](docs/images/chat.webp)
+
+![Agents: each agent's task, plan, CI results and pull requests](docs/images/agents.webp)
+
+*The screenshots show made-up demo projects.*
+
 ## Before you start: read this
 
 - **Ground Control gets full control of the computer it runs on.** It uses the Docker socket, which equals administrator (root) access. Use a computer or server that you can afford to hand over. A separate server is best.
