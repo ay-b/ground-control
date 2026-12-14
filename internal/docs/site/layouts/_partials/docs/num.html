@@ -1,0 +1,23 @@
+{{- /* The number of a part inside its document set: the set's own page is 0; its parts are 1, 2, 2.1, 2.1.1 ... by their order. (dict "Page" "Set") */ -}}
+{{- $p := .Page -}}
+{{- $set := .Set -}}
+{{- $r := "" -}}
+{{- if eq $p $set -}}
+  {{- $r = "0" -}}
+{{- else -}}
+  {{- $par := $p.Parent -}}
+  {{- $n := 0 -}}
+  {{- $idx := 0 -}}
+  {{- range where $par.Pages "Params.bookHidden" "ne" true -}}
+    {{- if or .IsSection (and .IsPage .Content) -}}
+      {{- $n = add $n 1 -}}
+      {{- if eq . $p -}}{{- $idx = $n -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if eq $par $set -}}
+    {{- $r = printf "%d" $idx -}}
+  {{- else -}}
+    {{- $r = printf "%s.%d" (partial "docs/num" (dict "Page" $par "Set" $set)) $idx -}}
+  {{- end -}}
+{{- end -}}
+{{- return $r -}}

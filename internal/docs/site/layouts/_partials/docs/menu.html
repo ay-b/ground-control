@@ -1,0 +1,72 @@
+{{- $cur := . -}}
+{{- $set := partial "docs/set" . -}}
+<div class="set">
+  {{- if $set }}<span class="label">Document set</span><strong>{{ partial "docs/title" $set }}</strong>
+  {{- else }}<span class="label">Documents</span>{{ end -}}
+</div>
+{{ partial "docs/search" . }}
+<nav aria-label="Document tree">
+  {{ if $set }}
+  <ul>
+    <li><div class="row"><span class="chev none"></span>
+      <a href="{{ $set.RelPermalink }}" class="{{ if eq $cur $set }}active{{ end }}"{{ if eq $cur $set }} aria-current="page"{{ end }}><span class="num">0</span>Overview</a></div></li>
+  </ul>
+  {{ template "tree" (dict "Pages" $set.Pages "Cur" $cur "Set" $set) }}
+  <span class="label">Other documents</span>
+  {{ template "docs" (dict "Cur" $cur "Skip" $set "Home" .Site.Home "Overview" false) }}
+  {{ else }}
+  {{ template "docs" (dict "Cur" $cur "Skip" "" "Home" .Site.Home "Overview" true) }}
+  {{ end }}
+</nav>
+
+{{ define "tree" }}{{- /* (dict "Pages" "Cur" "Set"): the parts of a document, any depth, numbered, with real checkbox toggles */ -}}
+<ul>
+{{- range where .Pages "Params.bookHidden" "ne" true }}
+  {{- if or .IsSection (and .IsPage .Content) }}
+  {{- $num := partial "docs/num" (dict "Page" . "Set" $.Set) }}
+  {{- $on := eq . $.Cur }}
+  {{- $open := or $on (.IsAncestor $.Cur) }}
+  {{- $kids := .Pages }}
+  {{- $id := printf "s-%s" (md5 .RelPermalink) }}
+  <li{{ if $kids }} class="branch"{{ end }}>
+    {{- if $kids }}<input type="checkbox" id="{{ $id }}" class="toggle hide"{{ if $open }} checked{{ end }} aria-label="Show the parts of {{ partial "docs/title" . }}">{{ end }}
+    <div class="row">
+      {{- if $kids }}<label for="{{ $id }}" class="chev" aria-hidden="true"></label>{{ else }}<span class="chev none"></span>{{ end }}
+      {{- if .Content }}
+      <a href="{{ .RelPermalink }}" class="{{ if $on }}active{{ end }}"{{ if $on }} aria-current="page"{{ end }}><span class="num">{{ $num }}</span>{{ partial "docs/title" . }}</a>
+      {{- else }}
+      <label for="{{ $id }}" class="row-label"><span class="num">{{ $num }}</span>{{ partial "docs/title" . }}</label>
+      {{- end }}
+    </div>
+    {{- if $kids }}{{ template "tree" (dict "Pages" $kids "Cur" $.Cur "Set" $.Set) }}{{ end }}
+  </li>
+  {{- end }}
+{{- end }}
+</ul>
+{{ end }}
+
+{{ define "docs" }}{{- /* (dict "Cur" "Skip" "Home" "Overview"): the project's documents, by site class; no numbers */ -}}
+{{- $d := . -}}
+{{- if $d.Overview }}
+<ul class="others"><li><a href="{{ $d.Home.RelPermalink }}" class="{{ if eq $d.Cur $d.Home }}active{{ end }}"{{ if eq $d.Cur $d.Home }} aria-current="page"{{ end }}>Overview</a></li></ul>
+{{- end }}
+{{- range where $d.Home.Pages "Params.bookHidden" "ne" true }}
+  {{- if .IsSection }}
+  {{- $sec := . }}
+  {{- $items := slice }}
+  {{- range where .Pages "Params.bookHidden" "ne" true }}
+    {{- if and (or .IsSection (and .IsPage .Content)) (not (and $d.Skip (eq . $d.Skip))) }}{{ $items = $items | append . }}{{ end }}
+  {{- end }}
+  {{- if $items }}
+  {{- if not $d.Skip }}<span class="label">{{ partial "docs/title" $sec }}</span>{{ end }}
+  <ul class="others">
+    {{- range $items }}
+    {{- $target := . }}
+    {{- if not .Content }}{{ range first 1 .Pages }}{{ $target = . }}{{ end }}{{ end }}
+    <li><a href="{{ $target.RelPermalink }}" class="{{ if eq $d.Cur . }}active{{ end }}"{{ if eq $d.Cur . }} aria-current="page"{{ end }}>{{ partial "docs/title" . }}</a></li>
+    {{- end }}
+  </ul>
+  {{- end }}
+  {{- end }}
+{{- end }}
+{{ end }}

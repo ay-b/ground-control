@@ -1,0 +1,16 @@
+{{- /* The body without its first level-one heading (the title above already shows it), then, on a section, the list of its parts. */ -}}
+{{- if .Content -}}
+  {{- replaceRE `(?s)<h1[^>]*>.*?</h1>` "" .Content 1 | safeHTML -}}
+{{- end -}}
+{{- if .IsSection }}
+  {{- $parts := slice }}
+  {{- range where .Pages "Params.bookHidden" "ne" true }}{{ if or .IsSection (and .IsPage .Content) }}{{ $parts = $parts | append . }}{{ end }}{{ end }}
+  {{- if $parts }}
+  <h2 class="parts-title" id="parts">Parts</h2>
+  <ul class="parts">
+  {{- range $parts }}
+    <li><a href="{{ .RelPermalink }}">{{ partial "docs/title" . }}</a></li>
+  {{- end }}
+  </ul>
+  {{- end }}
+{{- end -}}

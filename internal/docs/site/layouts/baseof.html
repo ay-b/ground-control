@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="{{ default .Site.Language.Lang .Site.LanguageCode }}" dir="{{ default "ltr" .Site.Language.LanguageDirection }}">
+<head>
+  {{ partial "docs/html-head" . }}
+  {{ partial "docs/inject/head" . }}
+</head>
+<body dir="{{ default "ltr" .Site.Language.LanguageDirection }}" class="book-kind-{{ .Kind }}">
+  <a class="skip" href="#main">Skip to content</a>
+  {{- $toc := partial "docs/toc-show" . }}
+  <div class="book-container{{ if not $toc }} no-toc{{ end }}">
+    <input type="checkbox" class="drawer-input" id="menu-control" aria-controls="book-menu" aria-label="Contents: show or hide the document tree">
+    <header class="book-header">
+      <label for="menu-control" class="drawer-btn" aria-hidden="true">Contents</label>
+      <span class="here">{{ partial "docs/title" . }}</span>
+    </header>
+    <aside class="book-menu" id="book-menu">
+      <div class="book-menu-content">
+        {{ partial "docs/menu" . }}
+      </div>
+    </aside>
+    <div class="book-page">
+      <main id="main" class="book-main">
+        <article class="markdown book-article">
+          {{ partial "docs/crumbs" . }}
+          {{ block "main" . }}
+          {{ partial "docs/page-head" . }}
+          {{ partial "docs/page-body" . }}
+          {{ end }}
+        </article>
+        {{ partial "docs/pagenav" . }}
+      </main>
+      {{ partial "docs/inject/footer" . }}
+    </div>
+    {{ if $toc }}
+    <aside class="book-toc" aria-label="On this page">
+      {{ partial "docs/toc-nav" (dict "Page" . "Inline" false) }}
+    </aside>
+    {{ end }}
+  </div>
+  {{ partial "docs/inject/body" . }}
+</body>
+</html>

@@ -1,0 +1,207 @@
+# docker compose --profile build build && docker compose up -d
+name: ground-control
+
+services:
+  ground-control:
+    image: ground-control:latest
+    build: .
+    container_name: ground-control # agents reach it by this name
+    restart: unless-stopped
+    user: "${GC_UID:-1000}:0" # group 0 reads the Docker socket; set DOCKER_GID where the socket has another group
+    group_add: ["${DOCKER_GID:-0}"]
+    environment:
+      GC_MAIN: ground-control
+      GC_AGENT_IMAGE: ground-control-agent:latest
+      # Ground Control's own repository on a Gitea server: Right Hand may ask to deploy from it. Empty turns this off.
+      GC_SOURCE: ${GC_SOURCE:-}
+      # Shared rules repository on a Gitea server, followed by every agent. Empty turns this off.
+      GC_BOILERPLATE: ${GC_BOILERPLATE:-}
+      # The object store for build artifacts (its keys are in /data/rustfs.env).
+      GC_RUSTFS_ENDPOINT: rustfs:9000
+      # Only the first guess for the Local setting (the host's name for mDNS); the Settings page is where it is set.
+      GC_HOST_NAME: ${GC_HOST_NAME:-}
+      # Host names the dashboard answers to, as the browser sends them (name:port, comma separated). Any other gets HTTP 421.
+      # Same default as the code (cmd/gc/main.go). Add your domain here, e.g. GC_HOSTS=gc.example.org,127.0.0.1:8765,localhost:8765
+      GC_HOSTS: ${GC_HOSTS:-127.0.0.1:8765,localhost:8765}
+      # Public or tunnel web access of the dashboard, and how the host is reached (public or local). Public writes the Traefik route.
+      GC_WEB: ${GC_WEB:-}
+      GC_REACH: ${GC_REACH:-}
+      # Set by a haul-out on the new host: this hub takes over the run and does the verify steps itself.
+      GC_HAUL_TAKEOVER: ${GC_HAUL_TAKEOVER:-}
+    volumes:
+      # The database is a file in this host folder, with the key that seals the secrets in it.
+      - ${GC_DATA_DIR:?set GC_DATA_DIR to a folder on the host}:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      # The host's name, for the Local artifacts address (<name>.local).
+    ports:
+      - "127.0.0.1:8765:8765"
+
+  # Runs once before RustFS and Traefik, as root, and only to prepare ${GC_DATA_DIR}: no secret is printed.
+  rustfs-init:
+    image: busybox:1.37
+    user: "0:0"
+    restart: "no"
+    volumes:
+      - ${GC_DATA_DIR:?set GC_DATA_DIR to a folder on the host}:/data
+    environment:
+      GC_UID: ${GC_UID:-1000}
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        # RustFS keys: made once, kept. Owner is the hub's user. Mode 644: on a VM file share (OrbStack, Docker Desktop) chown
+        # and group bits may be mapped or ignored, and 640 left the RustFS user (10001) without read access ("Permission denied"
+        # on /run/rustfs.env). The host data folder is the access boundary, as it is for the hub's own state files.
+        try() { "$$@" || echo "init: '$$*' was refused (file share)"; }
+        # Docker makes an empty directory of a bind-mount source file that does not exist yet: remove it, then make the keys.
+        if [ -d /data/rustfs.env ]; then
+          chmod 755 /data/rustfs.env 2>/dev/null || true
+          if rmdir /data/rustfs.env; then
+            echo "init: removed the empty directory Docker made in place of rustfs.env"
+          else
+            echo "init: FAILED check: /data/rustfs.env is a directory and not empty: remove it on the host"
+            exit 1
+          fi
+        fi
+        if [ ! -e /data/rustfs.env ]; then
+          a=$$(tr -dc A-Za-z0-9 </dev/urandom | head -c 24)
+          s=$$(tr -dc A-Za-z0-9 </dev/urandom | head -c 40)
+          printf 'RUSTFS_ACCESS_KEY=%s\nRUSTFS_SECRET_KEY=%s\n' "$$a" "$$s" >/data/rustfs.env
+        fi
+        try chown "$$GC_UID:10001" /data/rustfs.env
+        try chmod 644 /data/rustfs.env
+        mkdir -p /data/rustfs
+        try chown 10001:10001 /data/rustfs
+        # 777: writable by the RustFS user whatever uid the share shows for the folder.
+        try chmod 777 /data/rustfs
+        echo "init: ls -ln of what RustFS needs (uid gid mode):"
+        try ls -ln /data/rustfs.env
+        try ls -lnd /data/rustfs
+        # Traefik's folder: the hub (GC_UID) writes the config; Traefik (root) reads it and keeps acme.json.
+        mkdir -p /data/traefik/dynamic /data/traefik/certs
+        [ -e /data/traefik/acme.json ] || : >/data/traefik/acme.json
+        try chmod 600 /data/traefik/acme.json
+        if [ ! -e /data/traefik/static.yml ]; then
+          printf '%s\n' 'entryPoints:' '  web:' '    address: ":80"' '    http:' '      redirections:' '        entryPoint:' '          to: websecure' '          scheme: https' '  websecure:' '    address: ":443"' 'providers:' '  file:' '    directory: /etc/traefik-gc/dynamic' '    watch: true' >/data/traefik/static.yml
+        fi
+        [ -e /data/traefik/dynamic/artifacts.yml ] || : >/data/traefik/dynamic/artifacts.yml
+        try chown "$$GC_UID:0" /data/traefik /data/traefik/dynamic /data/traefik/certs /data/traefik/static.yml /data/traefik/dynamic/artifacts.yml
+        try chmod 775 /data/traefik /data/traefik/dynamic /data/traefik/certs
+        try chmod 664 /data/traefik/static.yml /data/traefik/dynamic/artifacts.yml
+        # The Docs site's folder: the hub (GC_UID) writes the Hugo sources; the docs container (same user) builds into it.
+        mkdir -p /data/docs
+        try chown "$$GC_UID:0" /data/docs
+        try chmod 775 /data/docs
+        # What RustFS and the hub need. Exit 0 only when it is all there.
+        bad=""
+        { [ -f /data/rustfs.env ] && [ -r /data/rustfs.env ]; } || bad="/data/rustfs.env is not readable"
+        [ -d /data/rustfs ] || bad="/data/rustfs is not a directory"
+        [ -e /data/traefik/static.yml ] || bad="/data/traefik/static.yml is missing"
+        [ -e /data/traefik/dynamic/artifacts.yml ] || bad="/data/traefik/dynamic/artifacts.yml is missing"
+        if [ -n "$$bad" ]; then
+          echo "init: FAILED check: $$bad. ls -ln: $$(ls -ln /data/rustfs.env /data/traefik/static.yml /data/traefik/dynamic/artifacts.yml 2>&1; ls -lnd /data/rustfs 2>&1)"
+          exit 1
+        fi
+
+  # S3 store for build artifacts. Only the compose network reaches it: no port is published, the console is off.
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    container_name: rustfs
+    restart: unless-stopped
+    user: "10001:10001"
+    depends_on:
+      rustfs-init:
+        condition: service_completed_successfully
+    volumes:
+      - ${GC_DATA_DIR}/rustfs:/data
+      # Read by the entrypoint below at each start, so the keys are not in the container's environment config.
+      # The image is Alpine (has sh, curl): checked in internal/artifacts/compose_test.go.
+      - ${GC_DATA_DIR}/rustfs.env:/run/rustfs.env:ro
+    environment:
+      RUSTFS_CONSOLE_ENABLE: "false"
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        if [ ! -r /run/rustfs.env ]; then
+          echo "rustfs: cannot read /run/rustfs.env as $$(id). It is: $$(ls -ln /run/rustfs.env 2>&1)" >&2
+          echo "rustfs: the init step must leave it mode 644 (see README.md, Common problems)" >&2
+          exit 1
+        fi
+        set -a
+        . /run/rustfs.env
+        set +a
+        exec /etc/rustfs/entrypoint.sh rustfs
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # Public TLS front for the artifacts only. Off unless asked: docker compose --profile artifacts up -d
+  # The hub writes ${GC_DATA_DIR}/traefik/static.yml and dynamic/artifacts.yml. No Docker socket, no dashboard.
+  traefik:
+    image: traefik:v3.8.0
+    container_name: traefik
+    profiles: ["artifacts"]
+    restart: unless-stopped
+    user: "0:0"
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      rustfs-init:
+        condition: service_completed_successfully
+    command: ["--configFile=/etc/traefik-gc/static.yml"]
+    ports:
+      - "80:80"
+      - "${GC_TRAEFIK_TLS:-127.0.0.1}:443:443"
+    volumes:
+      - ${GC_DATA_DIR}/traefik:/etc/traefik-gc
+
+  # The Docs builder: Hugo builds what the hub writes under /data/docs/src into /data/docs/public. It serves nothing and listens on no
+  # port: the hub reads /data/docs/public from the same data folder and serves /docs/ itself behind the dashboard login, in Local and
+  # in Public mode alike. Built as an optional image by the deploy (Dockerfile.docs): if it is missing, the dashboard has no pages
+  # and nothing else is affected.
+  docs:
+    image: ground-control-docs:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.docs
+    container_name: docs
+    restart: unless-stopped
+    user: "${GC_UID:-1000}:0"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    depends_on:
+      rustfs-init:
+        condition: service_completed_successfully
+    volumes:
+      - ${GC_DATA_DIR}/docs:/data/docs
+
+  agent-image:
+    image: ground-control-agent:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    profiles: ["build"]
+
+  # Runs for a deploy only: builds, tests and swaps the images.
+  deployer-image:
+    image: ground-control-deployer:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.deploy
+      args:
+        DOCKER_CLI_IMAGE: ${DOCKER_CLI_IMAGE:-docker:27-cli}
+    profiles: ["build"]
+
+  # The helper of a haul-out (ssh, rsync). Started by the hub for a run only.
+  haul-image:
+    image: ground-control-haul:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.haul
+    profiles: ["build"]

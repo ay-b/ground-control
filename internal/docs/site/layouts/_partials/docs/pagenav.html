@@ -1,0 +1,35 @@
+{{- /* Previous and next in the order of the tree: the start page, then each class's documents, parts after their document. */ -}}
+{{- $s := newScratch -}}
+{{- $s.Set "l" slice -}}
+{{- template "walk" (dict "S" $s "P" .Site.Home) -}}
+{{- $l := $s.Get "l" -}}
+{{- $i := -1 -}}
+{{- range $k, $v := $l }}{{ if eq $v $ }}{{ $i = $k }}{{ end }}{{ end -}}
+{{- $set := partial "docs/set" . -}}
+{{- if and (ge $i 0) (gt (len $l) 1) }}
+<nav class="pn" aria-label="Previous and next">
+  {{- if gt $i 0 }}{{ $p := index $l (sub $i 1) }}
+  <a href="{{ $p.RelPermalink }}" class="prev" rel="prev"><span class="label">‹ Previous</span><b>{{ template "ptitle" (dict "P" $p "Set" $set) }}</b></a>
+  {{- else }}
+  <a class="prev" aria-disabled="true"><span class="label">‹ Previous</span><b>None, first page</b></a>
+  {{- end }}
+  {{- if lt $i (sub (len $l) 1) }}{{ $n := index $l (add $i 1) }}
+  <a href="{{ $n.RelPermalink }}" class="next" rel="next"><span class="label">Next ›</span><b>{{ template "ptitle" (dict "P" $n "Set" $set) }}</b></a>
+  {{- else }}
+  <a class="next" aria-disabled="true"><span class="label">Next ›</span><b>None, last page</b></a>
+  {{- end }}
+</nav>
+{{- end }}
+
+{{ define "walk" }}
+  {{- $s := .S -}}
+  {{- if .P.Content }}{{ $s.Add "l" (slice .P) }}{{ end -}}
+  {{- range where .P.Pages "Params.bookHidden" "ne" true }}
+    {{- if .IsSection }}{{ template "walk" (dict "S" $s "P" .) }}{{ else if .Content }}{{ $s.Add "l" (slice .) }}{{ end }}
+  {{- end }}
+{{ end }}
+
+{{ define "ptitle" }}
+  {{- if and .Set (ne .P .Set) (.P.IsDescendant .Set) }}{{ partial "docs/num" (dict "Page" .P "Set" .Set) }} {{ end -}}
+  {{- if .P.IsHome }}Overview{{ else }}{{ partial "docs/title" .P }}{{ end -}}
+{{ end }}

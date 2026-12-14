@@ -1,0 +1,8 @@
+{{- /* The contents of the open page: the right-hand column (Inline false) or the folded one under the title (Inline true). */ -}}
+{{- $toc := .Page.TableOfContents | replaceRE `<nav id="TableOfContents">` `<nav aria-label="On this page">` | safeHTML -}}
+{{- if .Inline -}}
+<details class="toc-inline"><summary class="label">On this page</summary>{{ $toc }}</details>
+{{- else -}}
+<div class="toc-label label" aria-hidden="true">On this page</div>
+{{ $toc }}
+{{- end -}}

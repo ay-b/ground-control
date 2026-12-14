@@ -1,0 +1,40 @@
+{{define "entrystyle"}}<style>
+main { max-width:27.5rem; padding-top:3rem; } main #brand { justify-content:center; margin-bottom:1.25rem; }
+label { display:block; margin-bottom:.75rem; font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; } label input { margin-top:.375rem; font:400 .875rem/1.4 var(--font-body); letter-spacing:normal; text-transform:none; }
+button.primary { width:100%; }
+</style>{{end}}
+
+{{define "entryscript"}}<script nonce="{{.Nonce}}">
+"use strict";
+{{template "post"}}
+document.querySelector("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target, line = form.querySelector(".msgline"), button = form.querySelector("button");
+  const body = values(form);
+  if (body.again !== undefined && body.again !== body.password) { line.textContent = "The passwords differ."; return; }
+  delete body.again;
+  button.disabled = true;
+  const done = await post(form.dataset.post, body);
+  button.disabled = false;
+  if (done.error) line.textContent = done.error; else location.href = form.dataset.next;
+});
+</script>{{end}}
+
+{{define "setup.html"}}{{template "head"}}<title>Set up · Ground Control</title>{{template "entrystyle"}}</head>
+<body><main><h1 id="brand">{{template "logo"}}Set up Ground Control</h1>
+<form class="card" data-post="/setup" data-next="/settings#general">
+  <label>Setup token<input name="token" required autocomplete="off" spellcheck="false"></label>
+  <p class="soft small">It is in the service log: <code>docker logs ground-control</code></p>
+  <label>Username (12+ characters)<input name="username" required minlength="12" autocomplete="username"></label>
+  <label>Password (12+ characters)<input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
+  <label>Repeat password<input name="again" type="password" required minlength="12" autocomplete="new-password"></label>
+  <button type="submit" class="primary">Create account</button><div class="msgline" role="status"></div>
+</form></main>{{template "entryscript" .}}</body></html>{{end}}
+
+{{define "login.html"}}{{template "head"}}<title>Sign in · Ground Control</title>{{template "entrystyle"}}</head>
+<body><main><h1 id="brand">{{template "logo"}}Ground Control</h1>
+<form class="card" data-post="/login" data-next="/">
+  <label>Username<input name="username" required autocomplete="username"></label>
+  <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+  <button type="submit" class="primary">Sign in</button><div class="msgline" role="status"></div>
+</form></main>{{template "entryscript" .}}</body></html>{{end}}

@@ -1,0 +1,794 @@
+{{define "settings.html"}}{{template "head"}}
+<title>Settings · Ground Control</title>
+<style>
+.layout { display:grid; grid-template-columns:13rem minmax(0,1fr); gap:1.5rem; align-items:start; }
+.layout nav { flex-direction:column; gap:.25rem; }
+.layout nav a { display:flex; align-items:center; height:2.5rem; padding:0 .875rem; border-bottom:0; border-radius:0; font:600 .8125rem/1.2 var(--font-display); letter-spacing:.12em; text-transform:uppercase; color:var(--soft); background:transparent; box-shadow:none; }
+.layout nav a.on { color:var(--ink); background:var(--raise); box-shadow:inset .125rem 0 0 var(--you); border-color:transparent; }
+.pane { max-width:45rem; }
+h2 { font:600 1.0625rem/1.3 var(--font-display); letter-spacing:.04em; margin:0 0 .625rem; }
+label { display:block; margin-bottom:.75rem; font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--ink); }
+label > input, label > textarea, label > select { margin-top:.375rem; font:400 .875rem/1.4 var(--font-body); letter-spacing:normal; text-transform:none; }
+label.check { font:400 .875rem/1.5 var(--font-body); letter-spacing:normal; text-transform:none; margin-bottom:.25rem; }
+fieldset { border:0; padding:0; margin:0 0 .75rem; } legend { font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; padding:0; margin-bottom:.375rem; }
+.card p.soft, .card .help { font-size:.8125rem; color:var(--soft); }
+.ntf label.check { display:flex; align-items:center; gap:.625rem; min-height:2.75rem; margin:0; padding:0 .25rem; cursor:pointer; color:var(--ink); }
+.ntf label.check input { width:1.25rem; height:1.25rem; margin:0; accent-color:var(--you); }
+.ntf label.check:has(input:disabled) { cursor:default; color:var(--soft); }
+#haul-pub { margin:0 0 .75rem; padding-top:.75rem; border-top:.0625rem solid var(--line); }
+#haul-pub label.check { display:flex; align-items:center; gap:.625rem; min-height:2.75rem; margin:0; cursor:pointer; color:var(--ink); }
+#haul-pub label.check input { width:1.25rem; height:1.25rem; min-height:0; margin:0; accent-color:var(--you); flex:none; }
+#haul-pub .pick { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.25rem 0 .5rem; }
+#haul-pub .pick button { min-height:2.75rem; }
+#haul-form input[name=sudo_secret], #haul-form .seg[aria-label="Sign in with"] button, #haul-run .row button { min-height:2.75rem; }
+#haul-form label.pname { font:600 .875rem/1.3 var(--font-display); letter-spacing:.08em; }
+#haul-form .help { display:block; margin:.375rem 0 0; font:400 .875rem/1.5 var(--font-body); letter-spacing:normal; text-transform:none; color:var(--soft); }
+#haul-pstat:empty { display:none; }
+#haul-form .vs { display:flex; gap:.625rem; align-items:flex-start; margin:0 0 .75rem; padding:.5rem .75rem; border-radius:.1875rem; font:500 .875rem/1.5 var(--font-body); color:var(--ink); overflow-wrap:anywhere; }
+#haul-form .vs svg { flex:none; width:1.25rem; height:1.25rem; margin-top:.125rem; }
+#haul-form .vs.ok { background:var(--mine); box-shadow:inset .125rem 0 0 var(--working); }
+#haul-form .vs.warn { background:var(--waitwash); box-shadow:inset .125rem 0 0 var(--waiting); }
+#haul-form .vs b { font-family:var(--font-mono); font-weight:600; }
+#haul-form .conf { margin:.25rem 0 .75rem; padding:.875rem 1rem; background:var(--waitwash); border:.0625rem solid var(--waiting); border-radius:.1875rem; }
+#haul-form .conf.two { background:var(--stuckwash); border-color:var(--stuck); }
+#haul-form .conf h3 { margin:0 0 .5rem; display:flex; gap:.625rem; align-items:center; font:600 1rem/1.3 var(--font-display); letter-spacing:.04em; }
+#haul-form .conf h3 svg { flex:none; width:1.25rem; height:1.25rem; }
+#haul-form .conf p { margin:0 0 .75rem; font-size:.875rem; color:var(--ink); }
+#haul-form .conf p.step { font:600 .875rem/1.2 var(--font-mono); color:var(--soft); margin:0 0 .375rem; }
+#haul-form .conf .row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.25rem 0 0; }
+#haul-form .conf .row button { flex:1 1 11rem; min-height:2.75rem; font-size:.875rem; }
+#haul-form input[name=public_name] { min-height:2.75rem; }
+#haul-pub .pk { display:block; margin:0; }
+#haul-pub textarea.pv { font:400 .75rem/1.4 var(--font-mono); min-height:2.75rem; margin:0; resize:none; }
+#haul-pub .bad { margin:.5rem 0 0; color:var(--ink); border-left:.1875rem solid var(--stuck); padding-left:.625rem; font:500 .8125rem/1.4 var(--font-body); }
+#haul-pub .bad b { color:var(--stuck); }
+#haul-pub .ok { margin:.375rem 0 0; font:500 .8125rem/1.4 var(--font-body); color:var(--ink); }
+.ntf h2 { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.ntf .help { margin:.25rem 0 0; } .ntf .help.bad { color:var(--ink); border-left:.1875rem solid var(--stuck); padding-left:.625rem; }
+#signline:empty { display:none; }
+#signing { margin-top:.75rem; }
+details.item code { overflow-wrap:anywhere; }
+textarea.key { font-family:var(--font-mono); font-size:.75rem; }
+details.item { position:relative; background:var(--raise); border:.0625rem solid var(--edge); border-radius:.25rem; margin-bottom:.5rem; }
+details.item > summary { cursor:pointer; padding:.625rem 1rem; display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; font:600 .9375rem/1.3 var(--font-display); }
+details.item > div { padding:0 1rem .875rem; }
+.shead { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:0 0 .75rem; }
+.shead h2 { margin:0; }
+.names { display:grid; gap:.5rem; }
+.names form { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:.5rem; align-items:center; }
+.names code, .names .key { font-family:var(--font-mono); color:var(--soft); }
+.warnk { background:var(--waitwash); }
+.risk { border:.0625rem solid var(--stuck); border-radius:.25rem; padding:.75rem; margin-top:.625rem; }
+.risk ul { max-height:15rem; overflow:auto; font-family:var(--font-mono); font-size:.75rem; }
+.seg { display:inline-flex; margin-bottom:.75rem; }
+.seg button { border-radius:0; } .seg button:first-child { border-radius:.1875rem 0 0 .1875rem; } .seg button:last-child { border-radius:0 .1875rem .1875rem 0; margin-left:-.0625rem; }
+.suffixed { display:flex; align-items:center; gap:.625rem; margin-top:.375rem; } .suffixed input { margin-top:0; flex:1; min-width:0; } .suffixed input { font:400 .875rem/1.4 var(--font-body); letter-spacing:normal; text-transform:none; }
+.suffix { font:500 .875rem/1 var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--soft); }
+#pane-haul .g2 { display:grid; grid-template-columns:minmax(0,1fr) 8rem; gap:.75rem; }
+#pane-haul .hfacts { display:grid; grid-template-columns:8rem minmax(0,1fr); gap:.5rem .75rem; margin:0 0 1rem; }
+#pane-haul .hfacts dt { font:600 .875rem/1.6 var(--font-display); letter-spacing:.08em; text-transform:uppercase; color:var(--soft); }
+#pane-haul .hfacts dd { margin:0; font:400 .875rem/1.5 var(--font-mono); color:var(--ink); }
+#pane-haul .fp { background:var(--well); border:.0625rem solid var(--ctl); border-radius:.1875rem; padding:.5rem .75rem; overflow-wrap:anywhere; }
+#pane-haul .hfacts.stack { grid-template-columns:minmax(0,1fr); gap:.375rem; }
+#pane-haul .fp.cmd { white-space:pre; overflow-wrap:normal; overflow-x:auto; }
+#pane-haul .meta { justify-content:space-between; font-size:.875rem; color:var(--soft); margin-bottom:.5rem; }
+#pane-haul .barw { height:.5rem; background:var(--well); border:.0625rem solid var(--ctl); border-radius:.125rem; margin-bottom:1rem; }
+#pane-haul .bar { height:100%; background:var(--you); }
+#pane-haul .steps { list-style:none; margin:0 0 1rem; padding:0; display:grid; gap:.125rem; }
+#pane-haul .st { display:flex; gap:.75rem; align-items:flex-start; padding:.4375rem .625rem; border-radius:.1875rem; }
+#pane-haul .st.run { background:var(--mine); box-shadow:inset .125rem 0 0 var(--you); }
+#pane-haul .st.run .ic { animation:spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { #pane-haul .st.run .ic { animation:none; } }
+#pane-haul [data-busy] .row:not(.meta) { display:none; }
+#pane-haul .st.fail { background:var(--stuckwash); box-shadow:inset .125rem 0 0 var(--stuck); }
+#pane-haul .ic { width:1.125rem; height:1.125rem; flex:none; margin-top:.0625rem; }
+#pane-haul .st .t { font-size:.875rem; color:var(--ink); }
+#pane-haul .st.pend .t { color:var(--soft); }
+#pane-haul .st.fail .t { color:var(--stuck); font-weight:600; }
+#pane-haul .sub { font:400 .875rem/1.5 var(--font-mono); color:var(--soft); overflow-wrap:anywhere; }
+#pane-haul .sub.bad { font-family:var(--font-body); color:var(--ink); }
+#pane-haul .oldnote { background:var(--waitwash); border:.0625rem solid var(--waiting); border-radius:.1875rem; padding:.625rem .75rem; color:var(--ink); font-size:.875rem; margin-bottom:1rem; }
+#pane-haul .lead { font-size:1rem; line-height:1.55; }
+#pane-haul .ep-box { background:var(--well); border:.0625rem solid var(--edge); border-radius:.1875rem; padding:.625rem .75rem; margin:0 0 1rem; }
+#pane-haul .ep-box .lbl { font:600 .875rem/1.4 var(--font-display); letter-spacing:.08em; text-transform:uppercase; color:var(--soft); margin-bottom:.25rem; }
+#pane-haul .ep-box.big .ep { font-size:1.125rem; display:inline-block; }
+#pane-haul a.ep { color:var(--you); font-weight:600; overflow-wrap:anywhere; display:inline-block; box-sizing:border-box; min-height:2.75rem; padding:.6875rem 0; line-height:1.4; }
+#pane-haul .ep-box .cmd { display:block; font:400 .875rem/1.5 var(--font-mono); overflow-wrap:anywhere; word-break:break-all; margin:.25rem 0 .5rem; padding:.5rem; background:var(--raise); border:.0625rem solid var(--edge); border-radius:.1875rem; }
+#pane-haul .ck .ic { width:1.25rem; height:1.25rem; }
+#pane-haul .ck .sub { font:400 .875rem/1.5 var(--font-body); }
+#pane-haul .ck > .st > div { flex:1; min-width:0; }
+#haul-run .pill { font-size:.875rem; }
+#pane-haul .small, #pane-haul p.soft, #pane-haul .msgline { font-size:.875rem; }
+#pane-haul label:not(.check) { font-size:.875rem; letter-spacing:.1em; }
+#haul-run .row button { font-size:.875rem; }
+#haul-run .row { margin:1rem 0 .75rem; }
+#pane-haul .what { display:grid; gap:.375rem; margin:0 0 .5rem; padding:0; list-style:none; color:var(--soft); }
+#pane-haul .what b { color:var(--ink); }
+@media (max-width:30rem) { #haul-run .row button { flex:1 1 100%; } }
+#pane-haul textarea.masked { -webkit-text-security:disc; }
+#pane-haul .seg { margin-bottom:.25rem; }
+#pane-deploys h2 { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; }
+#pane-deploys h3 { font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--soft); margin:1rem 0 .5rem; }
+#pane-deploys .pill.ok { --c:var(--working); } #pane-deploys .pill.bad { --c:var(--stuck); } #pane-deploys .pill.wait { --c:var(--waiting); } #pane-deploys .pill.go { --c:var(--you); }
+#pane-deploys hr { border:0; border-top:.0625rem solid var(--line); margin:1rem 0; }
+#pane-deploys .row { gap:.75rem; }
+#pane-deploys .row.top { gap:1rem; }
+#pane-deploys .hint { margin:0; font-size:.8125rem; color:var(--soft); }
+#pane-deploys .hint.note { margin:.5rem 0 1rem; }
+#pane-deploys .hint.bad { color:var(--ink); margin-bottom:.75rem; }
+#pane-deploys code { font-size:.75rem; background:var(--well); padding:.0625rem .25rem; border-radius:.125rem; color:var(--ink); }
+#pane-deploys .runs { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:minmax(0,1fr); gap:.375rem; }
+#pane-deploys .run { padding:.625rem .75rem; border-radius:.1875rem; border:.0625rem solid var(--line); background:var(--half); }
+#pane-deploys .run.failed { background:var(--stuckwash); border-color:var(--stuck); box-shadow:inset .1875rem 0 0 var(--stuck); }
+#pane-deploys .r1 { display:flex; gap:.75rem; align-items:center; }
+#pane-deploys .sha { font:500 .8125rem/1 var(--font-mono); color:var(--you); flex:none; }
+#pane-deploys .sha.big { font-size:1.0625rem; color:var(--ink); }
+#pane-deploys .subj { flex:1; min-width:0; font-size:.875rem; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#pane-deploys .run.failed .subj { font-weight:600; }
+#pane-deploys .run.failed .pill { background:var(--raise); } /* the pill's own tint on the red wash is under 4.5:1 in the dark theme */
+#pane-deploys .r2 { display:flex; gap:1rem; align-items:center; margin-top:.375rem; font-size:.75rem; color:var(--soft); }
+#pane-deploys .r2 .stage { font:500 .75rem/1.4 var(--font-mono); color:var(--stuck); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#pane-deploys button.open { margin-left:auto; min-height:0; padding:.25rem 0; border:0; background:none; font:600 .6875rem/1 var(--font-display); letter-spacing:.12em; text-transform:uppercase; color:var(--you); }
+#pane-deploys button.open::after { display:none; }
+#pane-deploys .subjl { margin:-.25rem 0 .5rem; font-size:.875rem; color:var(--ink); }
+#pane-deploys .meta { justify-content:flex-start; gap:1.25rem; font-size:.8125rem; color:var(--soft); margin-bottom:.25rem; }
+#pane-deploys .stages { list-style:none; margin:0; padding:0; display:grid; gap:.125rem; }
+#pane-deploys .stg { display:grid; grid-template-columns:1.125rem 9rem 5rem 5rem 1fr; gap:.75rem; align-items:center; padding:.4375rem .625rem; border-radius:.1875rem; font-size:.875rem; color:var(--ink); }
+#pane-deploys .stg.bad { background:var(--stuckwash); box-shadow:inset .125rem 0 0 var(--stuck); font-weight:600; }
+#pane-deploys .stg .st { font-size:.75rem; text-transform:uppercase; letter-spacing:.08em; color:var(--soft); }
+#pane-deploys .stg.bad .st { color:var(--stuck); }
+#pane-deploys .stg .ex, #pane-deploys .stg .d { font-size:.75rem; color:var(--soft); } #pane-deploys .stg .d { text-align:right; }
+#pane-deploys .ic { width:1.125rem; height:1.125rem; flex:none; }
+#pane-deploys .log { margin:0; background:var(--well); border:.0625rem solid var(--ctl); border-radius:.1875rem; padding:.75rem; font:400 .75rem/1.6 var(--font-mono); color:var(--ink); max-height:11rem; overflow:auto; white-space:pre; }
+#pane-deploys .checks { list-style:none; margin:0; padding:0; display:grid; gap:.25rem .75rem; font-size:.875rem; color:var(--ink); }
+#pane-deploys .checks.two { grid-template-columns:1fr 1fr; } #pane-deploys .checks.col { margin:0 0 1rem; gap:.125rem; }
+#pane-deploys .checks li { display:flex; gap:.625rem; align-items:center; padding:.375rem .625rem; border-radius:.1875rem; }
+#pane-deploys .checks li.p { color:var(--soft); } #pane-deploys .checks li.r { background:var(--mine); box-shadow:inset .125rem 0 0 var(--you); }
+#pane-deploys .checks .rt { margin-left:auto; font-size:.75rem; color:var(--soft); }
+#pane-deploys .checks.two li { padding:.25rem .625rem; }
+#pane-deploys .barw { height:.5rem; background:var(--well); border:.0625rem solid var(--ctl); border-radius:.125rem; margin:.25rem 0 .75rem; }
+#pane-deploys .bar { height:100%; background:var(--you); }
+#pane-deploys .ready { display:flex; align-items:center; justify-content:space-between; gap:1rem; background:var(--well); border:.0625rem solid var(--ctl); border-radius:.1875rem; padding:.75rem 1rem; }
+#pane-deploys .fn { font-size:.8125rem; color:var(--ink); overflow-wrap:anywhere; } #pane-deploys .sz { font-size:.8125rem; color:var(--soft); margin-top:.25rem; }
+#pane-deploys .card + .card { margin-top:.75rem; }
+#pane-integrations .head { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1rem; }
+#pane-integrations .head h3 { font:600 1rem/1.3 var(--font-display); margin:0; letter-spacing:.04em; }
+#pane-integrations .pill.ok { --c:var(--working); } #pane-integrations .pill.none { --c:var(--soft); } #pane-integrations .pill.bad { --c:var(--stuck); }
+#pane-integrations .line { display:grid; grid-template-columns:7rem minmax(0,1fr); gap:.75rem; padding:.875rem 0; border-top:.0625rem solid var(--line); align-items:start; }
+#pane-integrations .line.first { border-top:0; padding-top:0; }
+#pane-integrations .line .k { font:600 .6875rem/2.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--soft); }
+#pane-integrations .line .v { min-width:0; }
+#pane-integrations .line p { margin:.375rem 0 0; font-size:.8125rem; color:var(--soft); }
+#pane-integrations .masked { font-family:var(--font-mono); letter-spacing:.2em; color:var(--soft); background:var(--well); border:.0625rem solid var(--ctl); border-radius:.1875rem; padding:.5rem .75rem; flex:1; min-width:10rem; min-height:2.5rem; display:flex; align-items:center; }
+#pane-integrations .state { display:flex; align-items:center; gap:.625rem; font-size:.875rem; color:var(--ink); min-height:2.25rem; }
+#pane-integrations .chatname { font-weight:600; }
+#pane-integrations .hint { margin:.25rem 0 0; font-size:.8125rem; color:var(--soft); }
+#pane-integrations form.tok label { margin:0; }
+#pane-integrations .tokrow { display:flex; gap:.5rem; align-items:flex-end; flex-wrap:wrap; }
+#pane-integrations .tokrow label { flex:1; min-width:10rem; }
+#pane-integrations code { font-size:.75rem; background:var(--well); padding:.0625rem .25rem; border-radius:.125rem; color:var(--ink); }
+@media (max-width:50rem) { .layout { grid-template-columns:minmax(0,1fr); } .layout nav { flex-direction:row; overflow-x:auto; } .layout nav a { flex:none; } }
+</style>
+</head>
+<body>
+<main>
+  {{template "topbar" true}}
+  <div class="shead"><h2>Settings</h2><button type="button" id="logout">Sign out</button></div>
+  <div class="layout">
+    <nav aria-label="Settings"><a href="#projects">Projects</a><a href="#security">Security</a><a href="#general">General</a><a href="#backup">Backup</a><a href="#haul">Haul-out</a><a href="#deploys">Deploys</a><a href="#integrations">Integrations</a></nav>
+    <div class="pane">
+      <section id="pane-projects">
+        {{if .Projects}}{{range .Projects}}<details class="item" id="d-{{.Slug}}">
+          <summary><b>{{.Label}}</b>{{if .Online}}{{if deref .Online}}<span class="pill on-line">online</span>{{else}}<span class="pill off-line">offline</span>{{end}}{{end}}<span class="soft">{{if .Problem}}{{.Problem}}{{else if .WorkBranch}}{{.WorkBranch}}{{end}}</span></summary>
+          <div><p>Repository: <code>{{.Repo}}</code><br>Branch: {{if .Branch}}<code>{{.Branch}}</code>{{else}}the repository's default{{end}}<br>Deploy keys: {{range $i, $k := .Keys}}{{if $i}}, {{end}}{{$k}}{{end}}</p>
+            <div class="row"><button type="button" data-edit="{{.Slug}}">Edit</button><button type="button" class="danger" data-remove="{{.Slug}}" data-label="{{.Label}}">Remove project</button></div>
+            {{$p := .}}<form id="edit-{{.Slug}}" data-post="/api/projects/{{.Slug}}/edit" data-slug="{{.Slug}}" hidden style="margin-top:.75rem">
+              <label>Git repository URL<input name="url" required value="{{.Repo}}" autocomplete="off"></label>
+              <label>Name (optional)<input name="name" value="{{.Name}}" autocomplete="off"></label>
+              <label>Branch (optional)<input name="branch" value="{{.Branch}}" autocomplete="off"></label>
+              <fieldset><legend>Deploy keys</legend>
+                {{range $.Keys}}<label class="check"><input type="checkbox" name="keys" value="{{.ID}}"{{if $p.Has .ID}} checked{{end}}>{{.Name}}</label>{{end}}
+              </fieldset>
+              <div class="row"><button type="submit" class="primary">Save</button><button type="button" data-cancel>Cancel</button></div><div class="msgline" role="status"></div>
+            </form></div>
+        </details>{{end}}{{else}}<p class="soft">No projects yet.</p>{{end}}
+        <button type="button" class="primary" id="show-add">+ Add project</button>
+        <form class="card" id="add" data-post="/api/projects" hidden style="margin-top:.75rem">
+          <h2>Add project</h2>
+          <label>Git repository URL<input name="url" required placeholder="git@github.com:you/project.git" autocomplete="off"></label>
+          <label>Name (optional)<input name="name" autocomplete="off"></label>
+          <label>Branch (optional)<input name="branch" autocomplete="off"></label>
+          {{if .Keys}}<fieldset><legend>Deploy keys</legend>
+            {{range .Keys}}<label class="check"><input type="checkbox" name="keys" value="{{.ID}}">{{.Name}}</label>{{end}}
+          </fieldset>{{end}}
+          <fieldset><legend>{{if .Keys}}Or add a new key{{else}}New deploy key{{end}}</legend>
+            <label>Key name<input name="key_name" autocomplete="off"></label>
+            <label>Key content<textarea class="key" name="key_content" rows="5"></textarea></label>
+            <p class="soft small">A deploy token, for the repository's HTTPS address, or an SSH private key without a passphrase, for its SSH address. It is saved under Security.</p>
+          </fieldset>
+          <button type="submit" class="primary">Add project</button><div class="msgline" role="status"></div>
+        </form>
+      </section>
+
+      <section id="pane-security">
+        {{range .Keys}}<details class="item"><summary><b>{{.Name}}</b><span class="soft">{{if .Using}}used by {{range $i, $a := .Using}}{{if $i}}, {{end}}{{$a}}{{end}}{{else}}not used{{end}}</span></summary>
+          <div><form data-post="/api/keys/{{.ID}}"><label>New content<textarea class="key" name="content" rows="5" required placeholder="The saved key is never shown"></textarea></label>
+            <div class="row"><button type="submit">Replace</button><button type="button" class="danger" data-delete-key="{{.ID}}">Delete</button></div><div class="msgline" role="status"></div></form></div>
+        </details>{{end}}
+        <form class="card" data-post="/api/keys" style="margin-top:.75rem">
+          <h2>Add deploy key</h2>
+          <label>Name<input name="name" required autocomplete="off"></label>
+          <label>Content<textarea class="key" name="content" rows="7" required></textarea></label>
+          <p class="soft small">A deploy token, for a project added by its HTTPS address, or an SSH private key without a passphrase, for its SSH address.</p>
+          <button type="submit" class="primary">Save key</button><div class="msgline" role="status"></div>
+        </form>
+      </section>
+
+      <section id="pane-backup">
+        <form class="card" id="export">
+          <h2>Export a backup</h2>
+          <p class="soft small">One encrypted file with this host's setup, to restore on another host. The file is locked with a passphrase you type here. The passphrase cannot be recovered.</p>
+          <fieldset><legend>What goes in</legend>
+            <label class="check"><input type="checkbox" checked disabled> Projects: name, repository, branch (the agents)</label>
+            <label class="check"><input type="checkbox" checked disabled> Deploy keys and tokens, and which project uses which</label>
+            <label class="check"><input type="checkbox" checked disabled> Git host tokens and Claude sign-in token</label>
+            <label class="check"><input type="checkbox" checked disabled> Global settings: model, permission mode, git identity</label>
+            <label class="check"><input type="checkbox" name="chat"> Chat history (messages and questions)</label>
+          </fieldset>
+          <label>Passphrase<input name="passphrase" type="password" autocomplete="new-password" placeholder="At least 12 characters"></label>
+          <label>Type it again<input name="again" type="password" autocomplete="new-password"></label>
+          <button type="submit" class="primary">Download backup</button><div class="msgline" role="status"></div>
+        </form>
+        <form class="card" id="import" style="margin-top:.75rem">
+          <h2>Import a backup</h2>
+          <label>Backup file<input name="file" type="file" accept=".gcbackup"></label>
+          <label>Passphrase<input name="passphrase" type="password" autocomplete="off"></label>
+          <button type="submit">Check the file</button><div class="msgline" role="status"></div>
+          <div id="dry" hidden>
+            <p><b id="dry-head"></b></p>
+            <dl class="facts" id="dry-list"></dl>
+            <label class="check"><input type="checkbox" id="dry-ok"> I understand that what is listed under "Will be overwritten" is replaced.</label>
+            <button type="button" class="primary" id="dry-apply" disabled>Apply import</button> <button type="button" class="quiet" id="dry-cancel">Cancel</button>
+            <p class="soft small">After applying, the new settings go to every connected agent.</p>
+          </div>
+        </form>
+      </section>
+      <section id="pane-haul">
+        {{if .HaulOn}}<div id="haul-run">{{template "haulrun" .Haul}}</div>
+        <form class="card" id="haul-form"{{if and .Haul .Haul.Active}} hidden{{end}}>
+          <h2>Haul-out: move Ground Control to a new host</h2>
+          <p class="soft small">Copies the hub, agents and all data to a new server over SSH, then switches over. Needs Debian or Ubuntu, and root or passwordless sudo for the user.</p>
+          <div class="g2"><label>Server address<input name="host" required autocomplete="off" spellcheck="false" placeholder="203.0.113.40"></label><label>SSH port<input name="port" class="mono" inputmode="numeric" value="22" autocomplete="off"></label></div>
+          <label>Username<input name="user" required autocomplete="off" spellcheck="false" placeholder="deploy"></label>
+          <fieldset><legend>Sign in with</legend><div class="seg" role="group" aria-label="Sign in with"><button type="button" class="primary" data-auth="key" aria-pressed="true">SSH key</button><button type="button" data-auth="password" aria-pressed="false">Password</button></div></fieldset>
+          <input type="hidden" name="auth" value="key">
+          <label id="haul-key">SSH private key<textarea class="key masked" name="secret" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
+          <label id="haul-pass" hidden>Password<input type="password" autocomplete="new-password"></label>
+          <p class="soft small" id="haul-hint" data-key="Used once for this run. Never stored, never printed in the log." data-pass="Used once for this run. Also used for sudo. Never stored, never printed in the log.">Used once for this run. Never stored, never printed in the log.</p>
+          <div id="haul-sudo"><label>Sudo password (only if the server asks for it)<input type="password" name="sudo_secret" autocomplete="new-password"></label>
+            <p class="soft small">Used once for sudo on the new host. Never stored, never printed in the log. Leave empty if sudo needs no password.</p></div>
+          <label class="pname" for="haul-pname">Public name of the new instance (optional)<input id="haul-pname" name="public_name" autocomplete="off" spellcheck="false" inputmode="url" placeholder="gc.example.org" aria-describedby="haul-phelp haul-pstat"><span class="help" id="haul-phelp">If you enter a name (for example gc.example.org) the dashboard opens at https://name after you shut down the old instance. The name must already point at the new server. Leave empty to use the SSH tunnel only.</span></label>
+          <div id="haul-pstat" role="status" aria-live="polite"></div>
+          <fieldset id="haul-pub" hidden><legend>Future logins (optional)</legend><label class="check"><input type="checkbox" id="haul-pubon">Add a public key to the new host for future logins</label>
+            <div id="haul-pubbox" hidden><div class="pick"><button type="button" id="haul-pubbtn">Choose .pub file</button><input type="file" id="haul-pubfile" hidden><span class="soft small" id="haul-pubname"></span></div>
+            <label class="pk" id="haul-pubprev" hidden><span class="soft small" style="font:inherit;text-transform:none;letter-spacing:normal">Key to add (public part only)</span><textarea class="pv" readonly rows="2"></textarea></label>
+            <p id="haul-pubsay" role="alert" hidden></p></div>
+            <input type="hidden" name="pub_key" value="">
+            <p class="soft small" style="margin:.5rem 0 0">Added to ~/.ssh/authorized_keys of the user on the new host. Nothing else changes.</p></fieldset>
+          <div class="conf" id="haul-c1" role="group" aria-labelledby="haul-c1t" hidden><p class="step">Check 1 of 2</p><h3 id="haul-c1t"><svg viewBox="0 0 16 16" role="img" aria-label="Warning"><use href="#hi-warn"/></svg>Public server, no public name</h3><p>The server <b class="mono" id="haul-c1host"></b> is, or may be, a public address. With no public name the dashboard stays reachable only through an SSH tunnel. Use tunnel only?</p><div class="row"><button type="button" class="primary" id="haul-c1yes">Yes, tunnel only</button><button type="button" id="haul-c1name">Enter a public name</button></div></div>
+          <div class="conf two" id="haul-c2" role="group" aria-labelledby="haul-c2t" hidden><p class="step">Check 2 of 2</p><h3 id="haul-c2t"><svg viewBox="0 0 16 16" role="img" aria-label="Warning"><use href="#hi-warn"/></svg>Are you sure?</h3><p>Nobody can open the dashboard from a browser without the tunnel command.</p><div class="row"><button type="button" class="danger" id="haul-c2yes">Yes, I am sure</button><button type="button" class="primary" id="haul-c2back">Back</button></div></div>
+          <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="hi-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5" fill="var(--working)"/><path d="M4.6 8.2l2.3 2.3 4.5-4.8" fill="none" stroke="var(--onyou)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="hi-warn" viewBox="0 0 16 16"><path d="M8 1.2l7 12.6H1z" fill="var(--waiting)" stroke="var(--waiting)" stroke-width="1" stroke-linejoin="round"/><path d="M8 6v3.6M8 11.3v.1" stroke="var(--raise)" stroke-width="1.8" stroke-linecap="round"/></symbol></svg>
+          <button type="submit" class="primary">Start haul-out</button><div class="msgline" role="status"></div>
+        </form>{{else}}<p class="soft">Haul-out is not available here.</p>{{end}}
+      </section>
+      <section id="pane-deploys">
+        <div id="deploys-run">{{template "deploysview" .Deploys}}</div>
+      </section>
+      <section id="pane-integrations" data-version="{{.Telegram.Version}}">
+        <h2>Integrations</h2>
+        {{with .Telegram}}<div class="card" id="telegram">
+          <div class="head"><h3>Telegram</h3><span class="pill {{.PillClass}}" role="status">{{.Pill}}</span></div>
+          {{if eq .State "none"}}
+          <div class="line first"><div class="k">Bot token</div><div class="v">
+            <form class="tok" data-post="/api/integrations/telegram/token">
+              <div class="tokrow"><label>Paste the token<input name="bot_token" type="password" autocomplete="new-password" spellcheck="false" required placeholder="123456789:AAH…"></label><button type="submit" class="primary">Save token</button></div>
+              <div class="msgline" role="status"></div>
+            </form>
+            <p>Make a bot with BotFather and paste its token. The saved value is never shown.</p></div></div>
+          {{else}}
+          <div class="line first"><div class="k">Bot token</div><div class="v">
+            <div class="row"><div class="masked" role="img" aria-label="Bot token, saved value is never shown">••••••••••••••••••</div><button type="button" id="tg-replace">Replace</button><button type="submit" class="danger" form="tg-remove">Remove</button></div>
+            <form class="tok" id="tg-replace-form" data-post="/api/integrations/telegram/token" hidden style="margin-top:.5rem">
+              <div class="tokrow"><label>New token<input name="bot_token" type="password" autocomplete="new-password" spellcheck="false" required placeholder="123456789:AAH…"></label><button type="submit" class="primary">Save token</button></div>
+              <div class="msgline" role="status"></div>
+            </form>
+            <form id="tg-remove" data-post="/api/integrations/telegram/remove"><div class="msgline" role="status"></div></form>
+            <p>Replacing or removing the token unbinds the chat.</p></div></div>
+          <div class="line"><div class="k">Chat</div><div class="v">
+            {{if eq .State "bound"}}
+            <div class="row" style="justify-content:space-between"><div class="state"><span class="dot working"></span>Bound to <span class="chatname">{{.Chat}}</span></div>
+              <form data-post="/api/integrations/telegram/unbind"><button type="submit">Unbind</button><div class="msgline" role="status"></div></form></div>
+            {{else if eq .State "pending"}}
+            <div class="state"><span class="dot waiting pulsing"></span>Waiting for approval. “{{.Pending}}” asked to connect.</div>
+            <form class="row" data-post="/api/integrations/telegram/approve" style="margin-top:.375rem">
+              <input type="hidden" name="chat_id" value="{{.PendingID}}">
+              <button type="submit" class="primary">Approve chat “{{.Pending}}”</button>
+              <button type="button" class="quiet" id="tg-ignore">Ignore</button>
+              <div class="msgline" role="status"></div>
+            </form>
+            {{else}}
+            <div class="state"><span class="dot waiting pulsing"></span>Waiting for /start. Send /start to {{if .Bot}}@{{.Bot}}{{else}}the bot{{end}} in Telegram.</div>
+            {{end}}
+          </div></div>
+          {{end}}
+          <p class="hint">Only the bound chat can talk to the hub. The hub polls api.telegram.org.</p>
+        </div>{{end}}
+      </section>
+      <section id="pane-general">
+        <div class="card ntf" id="ntf" style="margin-bottom:.75rem"><h2>Browser notifications <span class="pill idle" id="ntf-pill">off</span></h2>
+          <label class="check"><input type="checkbox" id="ntf-on">Notify me when a card waits for me</label>
+          <p class="soft help" id="ntf-help" role="status">Decision, blocked and deploy cards then show a notice, while a dashboard tab is open.</p></div>
+        <div class="card" style="margin-bottom:.75rem">
+          <h2>Claude sign-in {{if .Token}}<span class="pill on-line">saved</span>{{else}}<span class="pill off-line">not set</span>{{end}}</h2>
+          <button type="button" class="primary" id="signin">Sign in with Claude</button><div class="msgline" role="status" id="signline"></div>
+          <form data-post="/api/claude/code" id="signing" hidden>
+            <p><a id="signlink" target="_blank" rel="noreferrer">Open Claude's sign-in page</a>, approve, and paste the code it shows.</p>
+            <label>Code<input name="code" required autocomplete="off"></label>
+            <button type="submit">Finish sign-in</button><div class="msgline" role="status"></div>
+          </form>
+        </div>
+        <form class="card" data-post="/api/general">
+          <h2>Claude and git</h2>
+          <label>Or paste a token or API key<input name="claude_token" type="password" autocomplete="new-password" placeholder="{{if .Token}}Leave empty to keep the saved one{{else}}From `claude setup-token`, or an API key{{end}}"></label>
+          <label>Model<input name="model" value="{{.Model}}" list="models" placeholder="Claude's default"><datalist id="models"><option value="opus"><option value="sonnet"><option value="haiku"></datalist></label>
+          <label>Permission mode<select name="permission_mode">{{range .PermissionModes}}<option value="{{.}}"{{if eq . $.PermissionMode}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+          <p class="soft small">bypassPermissions: agents run every tool with no check and no question. Applies to all agents.</p>
+          <label>Compact the context above (tokens)<input name="compact_threshold_tokens" type="number" min="0" value="{{.CompactAt}}"></label>
+          <p class="soft small">When an idle agent holds more context than this, it writes its resume note and then compacts. Default 400000, 0 is off.</p>
+          <label>Renew an idle agent after (minutes)<input name="renew_quiet_min" type="number" min="1" value="{{.RenewQuietMin}}"></label>
+          <p class="soft small">An agent with an update pending is renewed after this much complete quiet. Default 5.</p>
+          <label>Commit name<input name="git_name" value="{{.GitName}}"></label>
+          <label>Commit email<input name="git_email" value="{{.GitEmail}}"></label>
+          <button type="submit" class="primary">Save</button><div class="msgline" role="status"></div>
+        </form>
+        <form class="card" id="artifacts" data-post="/api/artifacts" style="margin-bottom:.75rem">
+          <h2>Artifacts {{if .ArtReady}}<span class="pill on-line">{{if eq .ArtMode "local"}}plain http{{else}}certificate ready{{end}}</span>{{else}}<span class="pill waiting">waiting for certificate</span>{{end}}</h2>
+          <p class="soft small">Agents put files here with <code>bridge artifact put</code>. Every link they print is signed for the address below. Local links use plain http on your network; Public links use TLS.</p>
+          <div class="seg" role="group" aria-label="Where the files are opened from">
+            <button type="button" data-mode="local" aria-pressed="{{if eq .ArtMode "local"}}true{{else}}false{{end}}"{{if eq .ArtMode "local"}} class="primary"{{end}}>Local</button><button type="button" data-mode="public" aria-pressed="{{if eq .ArtMode "public"}}true{{else}}false{{end}}"{{if eq .ArtMode "public"}} class="primary"{{end}}>Public</button>
+          </div>
+          <input type="hidden" name="artifacts_mode" value="{{.ArtMode}}">
+          <div id="art-local"{{if ne .ArtMode "local"}} hidden{{end}}>
+            <label>This computer's name on the network (mDNS)<span class="suffixed"><input data-host="local"{{if eq .ArtMode "local"}} name="artifacts_host"{{end}} value="{{.ArtLocalName}}" autocomplete="off" spellcheck="false" placeholder="mini"><span class="suffix" aria-hidden="true">.local</span></span></label>
+            <p class="soft small">{{if .ArtFromHost}}Read from the host. {{end}}Other computers on your network open the files at the address below. Links use plain http on your network: there is no certificate to trust.</p>
+          </div>
+          <div id="art-public"{{if ne .ArtMode "public"}} hidden{{end}}>
+            <label>Host name<input data-host="public"{{if eq .ArtMode "public"}} name="artifacts_host"{{end}} value="{{.ArtPublicHost}}" autocomplete="off" spellcheck="false" placeholder="artifacts.example.org"></label>
+            <label>Email for Let's Encrypt<input name="acme_email" type="email" value="{{.ArtEmail}}" autocomplete="off" placeholder="you@example.org"></label>
+            <p class="soft small">Certificate: Let's Encrypt, automatic. Needs DNS for this name pointing at this host, and ports 80 and 443 free.</p>
+          </div>
+          <p class="small">Artifacts: <b>{{if .ArtRunning}}running{{else}}not running{{end}}</b>, <span class="soft">{{.ArtReason}}</span></p>
+          <p class="small">Agents print links on: {{if .ArtURL}}<b>{{.ArtURL}}</b>{{else}}<span class="soft">not set yet</span>{{end}}</p>
+          <button type="submit" class="primary">Save</button><div class="msgline" role="status"></div>
+        </form>
+        <div class="card" id="githosts" style="margin-top:.75rem">
+          <h2>Git hosts</h2>
+          <p class="soft small">One entry for each git domain your projects use. A project uses the entry of its own address. The token is for agents to open pull requests and for the checks: it is not a deploy key, which only opens git. It is tested on the host before it is saved.</p>
+          {{range $i, $h := .Hosts}}<details class="item">
+            <summary><b>{{.Domain}}</b><span class="pill">{{.KindName}}</span>{{if .HasToken}}<span class="pill on-line">token checked</span>{{else}}<span class="pill off-line">no token</span>{{end}}</summary>
+            <div>
+              <p class="soft small">Agents open pull requests and read checks here with this token. Pull request and check links open on this domain.</p>
+              <form data-post="/api/git-hosts">
+                <input type="hidden" name="host_url" value="{{.Base}}">
+                <label>Type<select name="host_kind"><option value="auto"{{if not .Set}} selected{{end}}>Detected: {{.Detected}}</option><option value="gitea"{{if eq .Set "gitea"}} selected{{end}}>Gitea{{if eq .Set "gitea"}} (set by you){{end}}</option><option value="github"{{if eq .Set "github"}} selected{{end}}>GitHub{{if eq .Set "github"}} (set by you){{end}}</option></select></label>
+                <label>Access token<input name="host_token" type="password" autocomplete="new-password" placeholder="{{if .HasToken}}Leave empty to keep the saved one{{end}}"></label>
+                <button type="submit" class="primary">Test and save</button> <button type="submit" class="danger" form="rm-{{$i}}">Remove</button><span class="soft small"> {{if eq .Projects 1}}1 project uses{{else}}{{.Projects}} projects use{{end}} this domain</span>
+                <div class="msgline" role="status"></div>
+              </form>
+              <form id="rm-{{$i}}" data-post="/api/git-hosts/remove"><input type="hidden" name="host_url" value="{{.Base}}"><div class="msgline" role="status"></div></form>
+            </div>
+          </details>{{else}}<p class="soft">No git host yet.</p>{{end}}
+          <button type="button" id="show-git-add" style="margin-top:.5rem">Add a git host</button>
+          <form class="card" id="git-add" data-post="/api/git-hosts" hidden style="margin-top:.5rem">
+            <h2>Add a git host</h2>
+            <label>Address<input name="host_url" placeholder="https://git.example.org"></label>
+            <label>Type<select name="host_kind"><option value="auto">Detected from the address</option><option value="gitea">Gitea</option><option value="github">GitHub</option></select></label>
+            <label>Access token<input name="host_token" type="password" autocomplete="new-password" placeholder="Optional now; agents need it to open pull requests"></label>
+            <button type="submit" class="primary">Test and save</button><div class="msgline" role="status"></div>
+          </form>
+        </div>
+        <div class="card"><h2>Names</h2><div class="names">
+          {{range .Agents}}<form data-post="/api/agents/{{.Slug}}/name"><span>{{.Slug}}</span><input name="name" value="{{.Name}}" aria-label="Name of {{.Slug}}" placeholder="{{.Label}}"><button type="submit">Save</button><div class="msgline" role="status" style="grid-column:1/-1;min-height:0"></div></form>{{end}}
+        </div></div>
+      </section>
+    </div>
+  </div>
+</main>
+<script nonce="{{.Nonce}}">
+"use strict";
+{{template "post"}}
+function tab() {
+  const name = ["#security", "#general", "#backup", "#haul", "#deploys", "#integrations"].includes(location.hash) ? location.hash.slice(1) : "projects";
+  for (const a of document.querySelectorAll(".layout nav a")) a.classList.toggle("on", a.hash === "#" + name);
+  for (const section of document.querySelectorAll(".pane > section")) section.hidden = section.id !== "pane-" + name;
+}
+// Browser notices: the choice is kept here (gc.notify); the dashboard tab shows them. On needs the choice and the browser's permission.
+{
+  const box = document.getElementById("ntf-on"), pill = document.getElementById("ntf-pill"), help = document.getElementById("ntf-help");
+  const say = (text, cls, words, bad, on, lock) => {
+    pill.textContent = text; pill.className = "pill " + cls; help.textContent = words; help.classList.toggle("bad", !!bad);
+    box.checked = on; box.disabled = lock;
+  };
+  const ntf = (asking) => {
+    if (!window.Notification) return say("not supported", "idle", "This browser cannot show notices. Open Ground Control in a current Chrome, Firefox or Safari.", 1, false, true);
+    if (Notification.permission === "denied") return say("blocked by browser", "error", "This browser blocks notices for this site. Click the lock icon in the address bar, set Notifications to Allow, then reload.", 1, false, true);
+    if (asking) return say("waiting for your answer", "waiting", "Your browser asks for permission. Choose Allow in its prompt.", 0, false, true);
+    if (localStorage.getItem("gc.notify") === "1" && Notification.permission === "granted") return say("on", "on-line", "One notice for each card that waits. Click it to open the card.", 0, true, false);
+    say("off", "idle", "Decision, blocked and deploy cards then show a notice, while a dashboard tab is open.", 0, false, false);
+  };
+  box.addEventListener("change", async () => {
+    const want = box.checked;
+    localStorage.setItem("gc.notify", want ? "1" : "0");
+    if (want && Notification.permission === "default") { ntf(true); await Notification.requestPermission(); }
+    ntf();
+  });
+  ntf();
+}
+addEventListener("hashchange", () => { tab(); scrollTo(0, 0); });
+tab();
+// Integrations: Replace shows the token field, Ignore drops the pending chat, and the page reloads when the hub's state of the bot changes
+// (a chat sent /start, the bot connected or failed). The state it asks for never holds the token.
+{
+  const pane = document.getElementById("pane-integrations");
+  document.getElementById("tg-replace")?.addEventListener("click", () => { const f = document.getElementById("tg-replace-form"); f.hidden = false; f.querySelector("input").focus(); });
+  document.getElementById("tg-ignore")?.addEventListener("click", async () => { await post("/api/integrations/telegram/ignore"); location.reload(); });
+  const typing = () => pane.contains(document.activeElement) && document.activeElement.value;
+  setInterval(async () => {
+    if (pane.hidden || document.hidden || typing()) return;
+    const now = await fetch("/api/integrations/telegram", { headers: { "X-GC": "1" } }).then((r) => r.json()).catch(() => null);
+    if (now && now.version !== pane.dataset.version) location.reload();
+  }, 3000);
+}
+// Backup: export downloads the file; import checks it first (nothing changes), then applies after the owner confirms.
+{
+  const exp = document.getElementById("export"), imp = document.getElementById("import"), dry = document.getElementById("dry");
+  const say = (form, text, good) => { const line = form.querySelector(".msgline"); line.textContent = text || ""; line.style.color = good ? "var(--working-ink)" : ""; };
+  exp.onsubmit = async (event) => {
+    event.preventDefault();
+    const v = values(exp);
+    say(exp, "Making the file…");
+    const res = await fetch("/api/backup/export", { method: "POST", headers: { "Content-Type": "application/json", "X-GC": "1" },
+      body: JSON.stringify({ passphrase: v.passphrase, again: v.again, chat: exp.elements.chat.checked }) }).catch(() => null);
+    if (!res) { say(exp, "the service does not answer"); return; }
+    if (!res.ok) { say(exp, (await res.json().catch(() => ({}))).error || res.status + " " + res.statusText); return; }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await res.blob());
+    link.download = (/filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "") || [])[1] || "ground-control.gcbackup";
+    link.click();
+    URL.revokeObjectURL(link.href);
+    exp.elements.passphrase.value = exp.elements.again.value = "";
+    say(exp, "Downloaded. Keep the passphrase: it cannot be recovered.", true);
+  };
+  const body = async (extra) => {
+    const file = imp.elements.file.files[0];
+    if (!file) return { error: "choose a backup file first" };
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { file: btoa(binary), passphrase: imp.elements.passphrase.value, ...extra };
+  };
+  const row = (term, items, warn) => {
+    if (!items || !items.length) return;
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = term;
+    items.forEach((i, n) => { if (n) dd.appendChild(document.createElement("br")); const b = document.createElement("b"); b.textContent = i.name; dd.append(b, i.note ? ": " + i.note : ""); });
+    if (warn) { dt.className = dd.className = "warnk"; }
+    document.getElementById("dry-list").append(dt, dd);
+  };
+  const show = (sum, done) => {
+    const list = document.getElementById("dry-list");
+    list.textContent = "";
+    document.getElementById("dry-head").textContent = (done ? "Imported: " : "Checked: ") + "file version " + sum.file_version + ", made " + sum.made.slice(0, 10) + " on host " + (sum.host || "unknown") + (done ? "." : ". Nothing is changed yet.");
+    row("Will be created", sum.created); row("Will be overwritten", sum.overwritten, true); row("Unchanged", sum.unchanged); row("Not imported", sum.skipped);
+    if (!sum.has_chat) { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = "Chat history"; dd.textContent = "not in this file"; list.append(dt, dd); }
+    dry.hidden = false;
+    document.getElementById("dry-ok").checked = false; document.getElementById("dry-ok").disabled = !!done;
+    document.getElementById("dry-apply").disabled = true; document.getElementById("dry-apply").hidden = !!done;
+    document.getElementById("dry-cancel").hidden = !!done;
+  };
+  imp.onsubmit = async (event) => {
+    event.preventDefault();
+    dry.hidden = true; say(imp, "Checking…");
+    const b = await body();
+    const out = b.error ? b : await post("/api/backup/check", b);
+    if (out.error) { say(imp, out.error); return; }
+    say(imp, ""); show(out, false);
+  };
+  document.getElementById("dry-ok").onchange = (event) => { document.getElementById("dry-apply").disabled = !event.target.checked; };
+  document.getElementById("dry-cancel").onclick = () => { dry.hidden = true; say(imp, ""); };
+  document.getElementById("dry-apply").onclick = async () => {
+    document.getElementById("dry-apply").disabled = true; say(imp, "Importing…");
+    const out = await post("/api/backup/apply", await body({ confirm: "yes" }));
+    if (out.error) { say(imp, out.error); document.getElementById("dry-apply").disabled = false; return; }
+    say(imp, "Done. The settings were sent to the agents.", true); show(out, true);
+  };
+}
+// Artifacts: the toggle shows the fields of one mode; only the shown host field is sent.
+for (const button of document.querySelectorAll("#artifacts [data-mode]")) button.onclick = () => {
+  const form = document.getElementById("artifacts");
+  form.elements.artifacts_mode.value = button.dataset.mode;
+  for (const b of form.querySelectorAll("[data-mode]")) { const on = b === button; b.classList.toggle("primary", on); b.setAttribute("aria-pressed", String(on)); }
+  for (const m of ["local", "public"]) {
+    document.getElementById("art-" + m).hidden = m !== button.dataset.mode;
+    const input = form.querySelector("[data-host=" + m + "]");
+    if (m === button.dataset.mode) input.name = "artifacts_host"; else input.removeAttribute("name");
+  }
+};
+// Haul-out: the form starts a run; the cards come from the stream, rendered by the hub, so what shows is the saved state.
+{
+  const run = document.getElementById("haul-run"), form = document.getElementById("haul-form");
+  if (run && form) {
+    const say = (text) => { const line = run.querySelector(".msgline") || form.querySelector(".msgline"); if (line) line.textContent = text || ""; };
+    const pick = (attr, input) => { for (const b of form.querySelectorAll("[" + attr + "]")) b.onclick = () => {
+      for (const o of form.querySelectorAll("[" + attr + "]")) { o.classList.toggle("primary", o === b); o.setAttribute("aria-pressed", String(o === b)); }
+      form.elements[input].value = b.getAttribute(attr);
+      if (input === "auth") { // only the shown field is named, so only it is sent
+        const key = b.getAttribute(attr) === "key", ta = form.querySelector("#haul-key"), pw = form.querySelector("#haul-pass");
+        ta.hidden = !key; pw.hidden = key;
+        const sudo = form.querySelector("#haul-sudo"), si = sudo.querySelector("input"), hint = form.querySelector("#haul-hint");
+        sudo.hidden = !key; si.value = ""; if (key) si.name = "sudo_secret"; else si.removeAttribute("name");   // only the shown field is sent
+        hint.textContent = key ? hint.dataset.key : hint.dataset.pass;
+        const pub = form.querySelector("#haul-pub"); pub.hidden = key;
+        if (key) { const on = pub.querySelector("#haul-pubon"); on.checked = false; on.onchange(); }
+        ta.querySelector("textarea").value = ""; pw.querySelector("input").value = "";
+        for (const [box, tag, named] of [[ta, "textarea", key], [pw, "input", !key]]) { const f = box.querySelector(tag); if (named) f.name = "secret"; else f.removeAttribute("name"); }
+      }
+    }; };
+    const pubOn = form.querySelector("#haul-pubon"), pubKey = form.elements.pub_key, pubSay = form.querySelector("#haul-pubsay");
+    const pubTypes = ["ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "sk-ssh-ed25519@openssh.com"];
+    const pubReset = () => { pubKey.value = ""; form.querySelector("#haul-pubname").textContent = ""; form.querySelector("#haul-pubprev").hidden = true; pubSay.hidden = true; pubSay.className = ""; };
+    const pubSet = (ok, text) => { pubSay.hidden = false; pubSay.className = ok ? "ok" : "bad"; pubSay.setAttribute("role", ok ? "status" : "alert"); pubSay.innerHTML = "<b>" + (ok ? "Accepted:" : "Not accepted:") + "</b> "; pubSay.append(text); };
+    pubOn.onchange = () => { form.querySelector("#haul-pubbox").hidden = !pubOn.checked; if (!pubOn.checked) pubReset(); };
+    form.querySelector("#haul-pubbtn").onclick = () => form.querySelector("#haul-pubfile").click();
+    form.querySelector("#haul-pubfile").onchange = (event) => {
+      const file = event.target.files[0]; event.target.value = "";
+      if (!file) return;
+      pubReset(); form.querySelector("#haul-pubname").textContent = file.name;
+      const fail = (text) => pubSet(false, text);
+      if (file.size > 16384) return fail("the file is larger than 16 KB. Choose the file that ends in .pub.");
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const text = String(reader.result).trim(), type = text.split(/\s+/)[0];
+        if (/PRIVATE\s+KEY/.test(text)) return fail("this is a private key, not a public key. Choose the file that ends in .pub.");
+        if (/[\r\n\0]/.test(text) || /['\\]/.test(text)) return fail("the file must hold one line without quotes or backslashes.");
+        if (!pubTypes.includes(type)) return fail("this is not a public key of a known type.");
+        const parts = text.split(" "); let sha = "";
+        try {
+          const raw = Uint8Array.from(atob(parts[1]), (c) => c.charCodeAt(0));
+          const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
+          sha = "SHA256:" + btoa(String.fromCharCode(...hash)).replace(/=+$/, "");
+        } catch (e) { return fail("the key text is damaged."); }
+        pubKey.value = text;
+        const prev = form.querySelector("#haul-pubprev"); prev.hidden = false;
+        prev.querySelector("textarea").value = type + "  " + sha.slice(0, 13) + "…" + sha.slice(-4) + "  " + parts.slice(2).join(" ");
+        pubSet(true, "a public key, " + type.replace(/^ssh-|^ecdsa-sha2-/, "") + ".");
+      };
+      reader.readAsText(file);
+    };
+    pick("data-auth", "auth");
+    // The public name: a status strip for where it points (never blocks the start), and two confirms when the server is public and there is no name.
+    const pname = form.elements.public_name, pstat = form.querySelector("#haul-pstat"), c1 = form.querySelector("#haul-c1"), c2 = form.querySelector("#haul-c2");
+    const startBtn = form.querySelector("[type=submit]");
+    let asked = false, seq = 0, timer;
+    const showConf = (which) => { c1.hidden = which !== 1; c2.hidden = which !== 2; startBtn.hidden = which !== 0; };
+    const strip = (cls, ...parts) => {
+      pstat.textContent = ""; if (!cls) return;
+      const box = document.createElement("div"), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use"), span = document.createElement("span");
+      box.className = "vs " + cls; svg.setAttribute("viewBox", "0 0 16 16"); use.setAttribute("href", cls === "ok" ? "#hi-ok" : "#hi-warn"); svg.append(use);
+      for (const part of parts) { if (part.b) { const b = document.createElement("b"); b.textContent = part.b; span.append(b); } else span.append(part); }
+      box.append(svg, span); pstat.append(box);
+    };
+    const check = async () => {
+      const name = pname.value.trim(), mine = ++seq; if (!name) return strip("");
+      const server = form.elements.host.value.trim(), res = await post("/api/haul/resolve", { name, server });
+      if (mine !== seq) return;
+      if (res.error) return strip("warn", res.error);
+      if (res.state === "ok") strip("ok", { b: name }, " resolves to ", { b: server }, ". The public address will work.");
+      else if (res.state === "differs") strip("warn", { b: name }, " points to ", { b: res.addrs.join(", ") }, ", not to ", { b: server }, "; the public address will not work until DNS is changed. You can still start.");
+      else strip("warn", { b: name }, " does not resolve; the public address will not work until DNS is set up. You can still start.");
+    };
+    const later = () => { clearTimeout(timer); timer = setTimeout(check, 500); };
+    pname.oninput = later; pname.onblur = check; form.elements.host.oninput = later;
+    form.querySelector("#haul-c1yes").onclick = () => showConf(2);
+    form.querySelector("#haul-c1name").onclick = () => { showConf(0); pname.focus(); };
+    form.querySelector("#haul-c2back").onclick = () => showConf(0);
+    form.querySelector("#haul-c2yes").onclick = () => { asked = true; showConf(0); form.requestSubmit(); };
+    form.onsubmit = async (event) => {
+      event.preventDefault(); event.stopPropagation();
+      if (!pname.value.trim() && !asked) {
+        const host = form.elements.host.value.trim(), res = await post("/api/haul/resolve", { name: "", server: host });
+        if (res.server_public !== false) { form.querySelector("#haul-c1host").textContent = host; showConf(1); c1.querySelector("button").focus(); return; }
+      }
+      asked = false;
+      const button = form.querySelector("[type=submit]"), line = form.querySelector(".msgline");
+      button.disabled = true; line.textContent = "";
+      const body = values(form);
+      if (!pname.value.trim()) body.confirm_public = true;   // the server asks for it: this form has asked twice, or the server is private
+      const secret = form.querySelector("[name=secret]");
+      const done = await post("/api/haul/start", body);
+      secret.value = ""; body.secret = ""; body.sudo_secret = "";   // the browser forgets it as soon as it is sent
+      const sudoField = form.querySelector("[name=sudo_secret]"); if (sudoField) sudoField.value = "";
+      button.disabled = false;
+      if (done.error) line.textContent = done.error;
+    };
+    run.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-haul]");
+      if (!button) return;
+      const action = button.dataset.haul;
+      // A roll back asks twice.
+      if (action === "rollback" && button.textContent !== "Really roll back?") { button.textContent = "Really roll back?"; return; }
+      const body = {};
+      if (action === "confirm") body.fingerprint = button.dataset.fp;
+      const again = document.getElementById("haul-secret");
+      const sudoAgain = document.getElementById("haul-sudo-again");
+      const withSecret = action === "retry" || action === "proceed" || action === "revert";
+      if (withSecret && again) body.secret = again.value;
+      if (withSecret && sudoAgain) body.sudo_secret = sudoAgain.value;
+      button.disabled = true;
+      const done = await post("/api/haul/" + action, body);
+      if (again) again.value = "";
+      if (sudoAgain) sudoAgain.value = "";
+      button.disabled = false;
+      if (done.error) say(done.error);
+    });
+    const source = new EventSource("/api/haul/events");
+    let running = false;
+    // The hub stops during the final pass and a status page takes its address. The stream breaks: the tab waits for any answer from the
+    // address and loads it again, so the page shows the status page, not a frozen card.
+    source.onerror = () => {
+      if (!running) return;
+      source.close();
+      const go = () => fetch("/login", { cache: "no-store" }).then((r) => r.ok ? location.reload() : setTimeout(go, 2000)).catch(() => setTimeout(go, 2000));
+      setTimeout(go, 3000);
+    };
+    source.addEventListener("haul", (event) => {
+      const data = JSON.parse(event.data);
+      running = data.active;
+      const typing = document.getElementById("haul-secret"), typingSudo = document.getElementById("haul-sudo-again");
+      if ((!typing || !typing.value) && (!typingSudo || !typingSudo.value)) run.innerHTML = data.html;  // a field that is being filled is not replaced
+      form.hidden = data.active;
+    });
+  }
+}
+// Deploys: the tab is rendered by the hub and streamed, so what shows is the saved state. Open shows one run; the stream follows it.
+{
+  const box = document.getElementById("deploys-run");
+  if (box) {
+    let source = null, run = 0;
+    const say = (text) => { const line = box.querySelector(".msgline"); if (line) line.textContent = text || ""; };
+    const follow = () => {
+      if (source) source.close();
+      source = new EventSource("/api/deploys/events" + (run ? "?run=" + run : ""));
+      source.addEventListener("deploys", (event) => { box.innerHTML = JSON.parse(event.data).html; });
+    };
+    box.addEventListener("click", async (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.dataset.open) { run = Number(button.dataset.open); follow(); return; }
+      if (button.dataset.back) { run = 0; follow(); return; }
+      if (button.dataset.bundle) { location.href = "/api/deploys/bundle?id=" + encodeURIComponent(button.dataset.bundle); return; }
+      if (button.dataset.copy) {
+        const text = document.getElementById(button.dataset.copy).textContent;
+        try { await navigator.clipboard.writeText(text); say("Copied."); } catch (e) { say("The browser did not allow copying."); }
+        return;
+      }
+      if (button.dataset.diagnostics) {
+        button.disabled = true;
+        const done = await post("/api/deploys/diagnostics", {});
+        if (done.error) { button.disabled = false; say(done.error); }
+      }
+    });
+    follow();
+  }
+}
+document.getElementById("show-git-add").onclick = () => { const form = document.getElementById("git-add"); form.hidden = false; form.querySelector("input").focus(); };
+document.getElementById("show-add").onclick = () => { const form = document.getElementById("add"); form.hidden = false; form.querySelector("input").focus(); };
+document.getElementById("logout").onclick = async () => { await post("/api/logout"); location.href = "/login"; };
+document.getElementById("signin").onclick = async (event) => {
+  const button = event.target, line = document.getElementById("signline"), form = document.getElementById("signing");
+  button.disabled = true;
+  form.hidden = true;
+  line.textContent = "Asking Claude for a sign-in page…";
+  const done = await post("/api/claude/login");
+  button.disabled = false;
+  line.textContent = done.error || "";
+  if (done.error) return;
+  document.getElementById("signlink").href = done.url;
+  form.querySelector(".msgline").textContent = "";
+  form.reset();
+  form.hidden = false;
+};
+document.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target, button = event.submitter || form.querySelector("[type=submit]");
+  // A new address or branch replaces the clone: what would be lost is shown first.
+  if (form.dataset.slug && ["url", "branch"].some((n) => form.elements[n].value.trim() !== form.elements[n].defaultValue)) {
+    button.disabled = true;
+    await confirmLoss(form.dataset.slug, form, "Saving deletes the clone and clones again.", "Delete the clone and save", async () => {
+      const done = await post(form.dataset.post, values(form));
+      if (!done.error) location.reload();
+      return done;
+    }, () => { button.disabled = false; });
+    return;
+  }
+  button.disabled = true;
+  const done = await post(form.dataset.post, values(form));
+  button.disabled = false;
+  if (done.error) (document.getElementById(button.getAttribute("form") || "")?.querySelector(".msgline") || form.querySelector(".msgline")).textContent = done.error;
+  else location.reload();
+});
+function el(tag, text, cls) { const node = document.createElement(tag); if (text) node.textContent = text; if (cls) node.className = cls; return node; }
+// confirmLoss shows what exists only in the project's clone and asks before it is deleted.
+async function confirmLoss(slug, holder, consequence, agree, act, cancelled) {
+  holder.querySelector(".risk")?.remove();
+  const box = el("div", "", "risk");
+  box.append(el("p", "Checking what is not pushed…"));
+  holder.append(box);
+  const risk = await (await fetch("/api/projects/" + slug + "/risk")).json();
+  if (!box.isConnected) return;
+  box.replaceChildren();
+  if (!risk.known) box.append(el("p", "The agent does not answer, so uncommitted and unpushed work cannot be checked. Whatever is there will be lost."));
+  else if (!risk.items?.length) box.append(el("p", "Nothing uncommitted or unpushed was found."));
+  else {
+    box.append(el("p", "This work exists only here and will be lost:"));
+    const list = el("ul");
+    list.append(...risk.items.map((item) => el("li", item)));
+    box.append(list);
+  }
+  box.append(el("p", consequence));
+  const row = el("div", "", "row"), yes = el("button", agree, "danger"), no = el("button", "Cancel"), line = el("div", "", "msgline");
+  yes.type = no.type = "button";
+  no.onclick = () => { box.remove(); cancelled?.(); };
+  yes.onclick = async () => {
+    yes.disabled = true;
+    line.textContent = "Working…";
+    const done = await act();
+    if (done.error) { line.textContent = done.error; yes.disabled = false; }
+  };
+  row.append(yes, no);
+  box.append(row, line);
+}
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.deleteKey) {
+    // A second click confirms.
+    if (button.textContent !== "Really delete?") { button.textContent = "Really delete?"; return; }
+    const done = await post("/api/keys/" + button.dataset.deleteKey + "/delete");
+    if (done.error) button.closest("form").querySelector(".msgline").textContent = done.error; else location.reload();
+  }
+  if (button.dataset.edit) {
+    const form = document.getElementById("edit-" + button.dataset.edit);
+    form.hidden = false;
+    form.querySelector("input").focus();
+  }
+  if (button.hasAttribute("data-cancel")) {
+    const form = button.closest("form");
+    form.reset();
+    form.querySelector(".risk")?.remove();
+    form.querySelector(".msgline").textContent = "";
+    form.querySelector("[type=submit]").disabled = false;
+    form.hidden = true;
+  }
+  if (button.dataset.remove) {
+    const slug = button.dataset.remove, label = button.dataset.label;
+    await confirmLoss(slug, button.closest("details").lastElementChild, "Removing deletes the container and the clone of " + label + ".", "Delete " + label, async () => {
+      const done = await post("/api/projects/" + slug + "/remove");
+      if (!done.error) location.reload();
+      return done;
+    });
+  }
+});
+</script>
+</body>
+</html>{{end}}

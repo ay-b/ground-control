@@ -1,0 +1,7 @@
+# The helper of a deploy: it holds /var/run/docker.sock, which is root on the host, while it runs.
+# Pinned: a floating tag cannot be found by every registry mirror. Override with DOCKER_CLI_IMAGE in the environment.
+ARG DOCKER_CLI_IMAGE=docker:27-cli
+FROM ${DOCKER_CLI_IMAGE}
+RUN apk add --no-cache git
+COPY deploy/deploy.sh deploy/agentsrc.sh /usr/local/bin/
+ENTRYPOINT ["sh", "/usr/local/bin/deploy.sh"]

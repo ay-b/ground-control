@@ -1,0 +1,26 @@
+{{define "deploychecks"}}<ul class="checks col">{{range .}}<li class="{{if eq .Class "run"}}d r{{else if eq .Class "pend"}}p{{else}}d{{end}}">{{template "haulicon" .Class}}<span>{{if .Code}}<code>{{.Title}}</code>{{else}}{{.Title}}{{end}}</span>{{if .Detail}}<span class="mono rt">{{.Detail}}</span>{{end}}</li>{{end}}</ul>{{end}}
+
+{{define "deploysview"}}{{with .}}<div id="deploys-card">
+{{with .Diag}}{{if .Show}}<div class="card" id="diag-card" data-state="{{if .Active}}running{{else if .Failed}}failed{{else}}ready{{end}}"><h2>Diagnostics <span class="pill {{.PillClass}}">{{.Pill}}</span></h2>
+{{if .Active}}<div class="row meta"><span>Check {{.Current}} of {{.Total}}</span><span class="mono">Elapsed {{.Elapsed}}</span></div><div class="barw"><div class="bar" style="width:{{.Percent}}%"></div></div>{{end}}
+{{template "deploychecks" .Steps}}
+{{if .Active}}<p class="hint">Fixed read-only checks. No shell, no secrets.</p>
+{{else if .Failed}}<p class="hint bad">{{.Error}}</p>
+{{else}}<div class="ready"><div><div class="fn mono">{{.File}}</div><div class="sz">{{.Size}}</div></div><button type="button" class="primary" data-bundle="{{.BundleID}}">Download</button></div>{{end}}</div>{{end}}{{end}}
+{{if .Detail}}{{with .Detail}}<div class="card" id="run-detail" data-run="{{.ID}}"><h2><span class="mono sha big">{{.SHA}}</span><span class="pill {{.Class}}">{{.Pill}}</span></h2>
+<p class="subjl">{{.Subject}}</p>
+<div class="row meta"><span class="mono">{{.When}}</span><span class="mono">{{.Took}}</span>{{if .Meta}}<span>{{.Meta}}</span>{{end}}</div>
+{{if .Stages}}<h3>Stages</h3><ul class="stages">{{range .Stages}}<li class="stg {{if eq .Class "fail"}}bad{{end}}">{{template "haulicon" .Class}}<span class="t">{{.Title}}</span><span class="st mono">{{.Status}}</span><span class="mono ex">{{.Exit}}</span><span class="mono d">{{.Took}}</span></li>{{end}}</ul>{{end}}
+{{if .Log}}<h3>Log tail (redacted)</h3><pre class="log" id="run-log" tabindex="0">{{.Log}}</pre>
+<p class="hint note">Secrets are removed when the log is written.</p>{{else}}<p class="hint note">No log is kept for this run.</p>{{end}}
+<div class="row">{{if .HasBundle}}<button type="button" class="primary" data-bundle="{{.BundleID}}">Download bundle</button>{{end}}{{if .Log}}<button type="button" data-copy="run-log">Copy log tail</button>{{end}}<button type="button" class="quiet" data-back="1">All runs</button></div>
+{{if .HasBundle}}<hr><h3>Bundle contents</h3><ul class="checks two">{{range .Contents}}<li>{{template "haulicon" .Class}}<span>{{if .Code}}<code>{{.Title}}</code>{{else}}{{.Title}}{{end}}</span></li>{{end}}</ul>
+<p class="hint">Never included: environment variables, <code>.env</code>, home volumes.</p>{{else}}<p class="hint">No bundle was collected for this run.</p>{{end}}
+<div class="msgline" role="status"></div></div>{{end}}
+{{else}}<div class="card" id="run-list"><h2>Deploy runs</h2>
+<div class="row top"><button type="button" data-diagnostics="1"{{if not .On}} disabled{{end}}{{if .Diag.Active}} disabled{{end}}>Run diagnostics</button><p class="hint">{{if .On}}Collects the same bundle a failed deploy leaves. No secrets.{{else}}Diagnostics are not available here.{{end}}</p></div>
+<hr>{{if .Runs}}<ul class="runs">{{range .Runs}}<li class="run{{if .Failed}} failed{{end}}" data-run="{{.ID}}"><div class="r1"><span class="sha">{{.SHA}}</span><span class="subj">{{.Subject}}</span><span class="pill {{.Class}}">{{.Pill}}</span></div>
+<div class="r2"><span class="mono">{{.When}}</span><span class="mono">{{.Took}}</span>{{if .Stage}}<span class="stage">{{.Stage}}</span>{{end}}<button type="button" class="open" data-open="{{.ID}}">Open<span aria-hidden="true"> &rsaquo;</span></button></div></li>{{end}}</ul>
+{{else}}<p class="soft">No deploy has run since runs were recorded.</p>{{end}}
+<div class="msgline" role="status"></div></div>{{end}}
+</div>{{end}}{{end}}

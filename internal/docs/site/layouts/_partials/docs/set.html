@@ -1,0 +1,10 @@
+{{- /* The multi-part document the page belongs to: the section one level under a site class (home > class > set > parts), or "" for a single file. */ -}}
+{{- $p := . -}}
+{{- $chain := slice -}}
+{{- range .Ancestors.Reverse -}}{{- $chain = $chain | append . -}}{{- end -}}
+{{- $chain = $chain | append $p -}}
+{{- $set := "" -}}
+{{- if ge (len $chain) 3 -}}
+  {{- with index $chain 2 -}}{{- if .IsSection -}}{{- $set = . -}}{{- end -}}{{- end -}}
+{{- end -}}
+{{- return $set -}}

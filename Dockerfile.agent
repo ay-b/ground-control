@@ -1,0 +1,33 @@
+# One agent: Ubuntu, Claude Code, git and the runner.
+ARG GO_IMAGE=golang:1.27
+FROM ${GO_IMAGE} AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /gc ./cmd/gc
+
+FROM ubuntu:26.04 AS claude
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
+# The native build: one program, no Node.
+RUN curl -fsSL https://claude.ai/install.sh | bash && cp -L /root/.local/bin/claude /claude
+
+FROM ubuntu:26.04
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git openssh-client ca-certificates curl sudo \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=claude /claude /usr/local/bin/claude
+COPY --from=build /gc /usr/local/bin/gc
+RUN ln -s gc /usr/local/bin/bridge \
+    && (userdel -r ubuntu 2>/dev/null || true) \
+    && useradd --create-home --uid 1000 --shell /bin/bash gc \
+    && echo 'gc ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/gc && chmod 440 /etc/sudoers.d/gc
+# What this image is made of, as deploy/agentsrc.sh says: a deploy that changes nothing of it keeps this image, and the agents run on.
+ARG AGENT_SRC=unknown
+LABEL gc.agent=$AGENT_SRC
+# Updates come with a new image.
+ENV HOME=/home/gc DISABLE_AUTOUPDATER=1
+USER gc
+WORKDIR /home/gc
+ENTRYPOINT ["gc", "agent"]

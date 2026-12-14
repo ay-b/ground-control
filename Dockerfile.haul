@@ -1,0 +1,6 @@
+# The helper of a haul-out: the only process that speaks SSH. The hub image has no ssh. It is started by the hub for one run,
+# gets the secret on stdin and never keeps it on a disk. Pinned like the deployer's base.
+ARG HAUL_BASE_IMAGE=alpine:3.20
+FROM ${HAUL_BASE_IMAGE}
+RUN apk add --no-cache openssh-client rsync docker-cli
+ENTRYPOINT ["ssh"]

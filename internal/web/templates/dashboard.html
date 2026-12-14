@@ -1,0 +1,1491 @@
+{{define "dashboard.html"}}{{template "head"}}
+<title>Ground Control</title>
+<style>
+/* Alert banners. */
+.notice { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; align-items:center; padding:.5rem .5rem .5rem .875rem; margin-bottom:.5rem; border-radius:.25rem;
+  color:var(--ink); background:var(--stuckwash); border:.0625rem solid color-mix(in srgb, var(--stuck) 45%, transparent); }
+.notice > span { display:flex; align-items:center; gap:.625rem; }
+.notice > span::before { content:""; width:.5rem; height:.5rem; flex:none; background:var(--stuck); transform:rotate(45deg); }
+/* One banner for everything that waits for an answer: the oldest first, the colour of the most severe. */
+.callbar { --k:var(--k-decision); --tint:10%; display:flex; flex-wrap:wrap; align-items:center; gap:.375rem .75rem; padding:.375rem .5rem .375rem .75rem; margin-top:.5rem;
+  border:.0625rem solid color-mix(in srgb, var(--k) 55%, transparent); border-left:.25rem solid var(--k); border-radius:.25rem; color:var(--ink);
+  background:color-mix(in srgb, var(--k) var(--tint), var(--raise)); }
+.callbar.blocked { --k:var(--k-blocked); --tint:16%; border-color:var(--k); }
+.callbar .cb-count { display:inline-flex; align-items:center; gap:.375rem; padding:.25rem .5rem; font:600 .6875rem/1 var(--font-mono); letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; color:var(--onk); background:var(--k); border-radius:.125rem; }
+.callbar .cb-sev { font:600 .6875rem/1 var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--ink); white-space:nowrap; }
+.callbar .cb-main { flex:3 1 20rem; min-width:0; display:flex; align-items:baseline; gap:.5rem; font:400 .8125rem/1.4 var(--font-body); color:var(--ink); text-decoration:none; }
+.callbar .cb-main b { font:600 .875rem/1.4 var(--font-display); letter-spacing:.04em; white-space:nowrap; }
+.callbar .cb-main .t { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.callbar .cb-main time { flex:none; font:500 .75rem/1.4 var(--font-mono); color:var(--mid); }
+.callbar .cb-next { flex:1 1 auto; min-width:0; max-width:15rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:400 .6875rem/1.4 var(--font-mono); color:var(--mid); }
+.callbar .cb-open { min-height:2.25rem; border-color:var(--soft); margin-left:auto; }
+@media (max-width:40rem) {
+  .callbar { gap:.375rem .5rem; }
+  .callbar .cb-main { flex-basis:100%; order:3; }
+  .callbar .cb-main .t { white-space:normal; }
+  .callbar .cb-next { order:4; flex-basis:100%; max-width:none; }
+  .callbar .cb-open { order:2; }
+}
+/* The lowest element, at the chat column's x and width in every tab: --cb-ml is the width of the fins, measured by script from #talk. */
+#callbar { align-self:flex-start; margin-left:var(--cb-ml, 0rem); width:calc(100% - var(--cb-ml, 0rem) - 19.5rem); }
+#callbar:not(:empty) { position:sticky; bottom:0; z-index:5; margin-top:auto; padding-bottom:.25rem; background:var(--bg); }
+main:has(#pane-chat[hidden]) { display:flex; flex-direction:column; box-sizing:border-box; min-height:100dvh; padding-bottom:.875rem; }
+@media (max-width:50rem) { #callbar { margin-left:0; width:100%; } }
+@media (max-width:40rem) { .callbar .cb-next { display:none; } }
+#fresh[hidden] { display:none; }
+#buildid { margin:1rem 0 .5rem; font:400 .6875rem/1.4 var(--font-mono); color:var(--mid); text-align:right; }
+#buildid.differ { color:var(--stuck); font-weight:600; }
+#warn { color:var(--stuck); font:500 .75rem/1.4 var(--font-mono); } #warn:empty { display:none; }
+
+/* Agents tab. */
+.teamname { border:0; background:none; padding:0; font:600 .9375rem/1.3 var(--font-display); letter-spacing:.04em; color:var(--mid); }
+.arow { display:grid; grid-template-columns:13rem minmax(0,1fr) minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1fr); gap:.375rem 1rem; padding:1rem; margin-bottom:.5rem; align-items:start; }
+.arow.ahead { padding:.375rem 1rem; margin-bottom:.375rem; }
+.arow.ahead span { font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--soft); }
+.arow.ahead { position:sticky; top:var(--toph, 3rem); z-index:4; background:var(--bg); border:0; border-bottom:.0625rem solid var(--line); box-shadow:none; border-radius:0; }
+.arow.card:not(.working) { background:var(--half); color:var(--mid); --bkc:var(--ctl); }
+.arow.card.working { background:var(--raise); border-color:color-mix(in srgb, var(--you) 65%, transparent); box-shadow:var(--glow); }
+.arow.card.working .teamname { color:var(--ink); }
+.acell { min-width:0; display:flex; flex-direction:column; gap:.1875rem; }
+.acell .who { display:flex; align-items:center; gap:.5rem; }
+.stline { display:flex; flex-wrap:wrap; align-items:stretch; justify-content:space-between; gap:.25rem .5rem; } /* the longer "subagent running" and the Message button do not fit side by side in the 13rem column: the button goes under it */
+.stline .end { min-height:1.625rem; padding:.25rem .5rem; font:600 .6875rem/1 var(--font-display); letter-spacing:.12em; }
+/* One truthful indicator per agent row: pill, helpers and processes, facts, and why when it is stuck. Never colour alone: stuck has an X. */
+.pill.stuck { --c:var(--stuck); color:var(--onstuck); background:var(--stuck); }
+.pill .ico { width:.625rem; height:.625rem; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.pill.stuck::before, .pill.idle::before { display:none; }
+.arow.card.stuck { background:color-mix(in srgb, var(--stuck) 7%, var(--raise)); border-color:var(--stuck); --bkc:var(--stuck); }
+.arow.card.stuck .teamname { color:var(--ink); }
+.ind { display:flex; flex-direction:column; gap:.375rem; margin-top:.125rem; }
+.ind .ifacts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.1875rem .625rem; margin:0; font:400 .75rem/1.35 var(--font-mono); }
+.ind dt { color:var(--soft); }
+.ind dd { margin:0; min-width:0; overflow-wrap:anywhere; color:var(--ink); }
+.arow.card:not(.working):not(.stuck) .ind dd { color:var(--mid); }
+.ind dd.zero { color:var(--soft); }
+.ind dd.bad { color:var(--stuck); font-weight:600; }
+.ind .why { display:flex; gap:.375rem; align-items:flex-start; padding:.25rem .5rem; border:.0625rem solid var(--stuck); border-radius:.125rem; font:400 .75rem/1.35 var(--font-mono); color:var(--ink); background:var(--stuckwash); }
+.ind .why .ico { width:.75rem; height:.75rem; flex:none; margin-top:.0625rem; color:var(--stuck); fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
+.subs .proc { width:.5625rem; height:.5625rem; flex:none; margin:0 .125rem; border:.125rem solid var(--working); border-radius:.0625rem; }
+.ind .subs { margin-top:0; }
+.ind .subs .stext { white-space:normal; overflow:visible; text-overflow:clip; }
+.ind .subs li { align-items:flex-start; } .ind .subs .dot, .ind .subs .proc { margin-top:.3125rem; }
+.acell .pills { display:flex; flex-wrap:wrap; gap:.25rem; margin-top:.125rem; }
+.acell .pills .pill { max-width:100%; white-space:normal; line-height:1.2; }
+.banner { margin:.25rem 0; border:.0625rem solid var(--waiting); border-radius:.125rem; }
+.banner .bh { display:flex; align-items:center; gap:.375rem; padding:.25rem .5rem; font:600 .6875rem/1 var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--waiting); background:color-mix(in srgb, var(--waiting) 12%, transparent); }
+.banner .bh::before { content:""; width:.375rem; height:.375rem; border-radius:50%; background:currentColor; flex:none; }
+.banner .bx { padding:.375rem .5rem; font:400 .75rem/1.4 var(--font-mono); color:var(--mid); overflow-wrap:anywhere; }
+.subs { list-style:none; margin:.25rem 0 0; padding:0; display:flex; flex-direction:column; gap:.1875rem; font:400 .75rem/1.3 var(--font-mono); color:var(--mid); }
+.subs li { display:flex; align-items:center; gap:.5rem; min-width:0; }
+.subs .dot:not(.ring) { margin:0 .125rem; }
+.subs .stext { position:relative; flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.subs time { flex:none; white-space:nowrap; margin-left:auto; color:var(--soft); }
+.atitle { font-weight:600; overflow-wrap:anywhere; color:var(--ink); }
+.atitle.untitled { color:var(--soft); font-style:italic; font-weight:400; }
+.flag { font:600 .6875rem/1 var(--font-mono); text-transform:uppercase; letter-spacing:.08em; border:.0625rem solid var(--ctl); border-radius:.125rem; padding:.125rem .375rem; color:var(--soft); }
+.pr { overflow-wrap:anywhere; }
+/* Open pull requests: one line each, a square for the state first, then the number and title as one link. */
+.prs { display:flex; flex-direction:column; gap:.375rem; }
+.prr { display:flex; align-items:center; gap:.375rem; padding-bottom:.375rem; border-bottom:.0625rem solid var(--line); font-size:.8125rem; line-height:1.4; overflow-wrap:anywhere; }
+.prr:last-child { border-bottom:0; padding-bottom:0; }
+.prr.attn { border-left:.25rem solid var(--stuck); padding-left:.5rem; }
+.prr.hit { outline:.125rem solid var(--you); outline-offset:.125rem; }
+a.prl { color:var(--you); font-weight:600; text-decoration:none; } a.prl:hover { text-decoration:underline; }
+.ptt { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.psq { display:inline-block; width:.75rem; height:.75rem; flex:none; box-sizing:border-box; vertical-align:-.0625rem; }
+.psq.open { background:var(--k-decision); } .psq.old { background:var(--waiting); } .psq.bad { background:var(--stuck); }
+.psq.grn { background:var(--working); } .psq.mrg { background:var(--soft); }
+.psq.run { background:transparent; border:.1875rem solid var(--working); animation:psqfade 1.6s ease-in-out infinite; }
+.psq.pau { background:repeating-linear-gradient(135deg, var(--waiting) 0 .1875rem, transparent .1875rem .3125rem); border:.125rem solid var(--waiting); }
+@keyframes psqfade { 50% { opacity:.55; } }
+@media (prefers-reduced-motion: reduce) { .psq.run { animation:none; } }
+.pq { display:inline-flex; flex-wrap:wrap; gap:.25rem; align-items:center; }
+.prest { display:flex; align-items:center; gap:.5rem; padding-top:.375rem; border-top:.0625rem solid var(--line); }
+.prest .pn { font:400 .75rem/1 var(--font-mono); color:var(--soft); }
+.plast { margin-top:.5rem; padding-top:.375rem; border-top:.0625rem solid var(--line); display:flex; align-items:center; gap:.375rem; font-size:.8125rem; line-height:1.4; }
+.plast .pk { font:600 .6875rem/1.2 var(--font-display); letter-spacing:.14em; text-transform:uppercase; color:var(--soft); flex:none; margin-right:.25rem; }
+.plast .pk.act { color:var(--working); } .plast .pk.pau { color:var(--waiting); }
+.plast .lage { font-size:.75rem; color:var(--soft); margin-left:auto; flex:none; white-space:nowrap; }
+.agentsbar { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; margin:0 0 .625rem; }
+.where { font-size:.75rem; color:var(--soft); }
+.pin.prs { flex-direction:column; border-top-color:color-mix(in srgb, var(--stuck) 50%, transparent); background:var(--stuckwash); }
+.pin.prs h2 { color:var(--stuck); } .pin.prs h2.o { color:var(--soft); margin-top:.5rem; }
+.pin.prs .pinrow { border-color:var(--stuck); cursor:default; gap:.5rem; padding:.375rem .75rem; } .pin.prs .pinrow::before { display:none; }
+.pin.prs .pinrow b { flex:none; max-width:26rem; }
+.pin.prs .pinrow .meta { flex:1; text-align:right; font:400 .75rem/1 var(--font-mono); }
+.pin .pag { display:flex; align-items:center; gap:.75rem; font-size:.8125rem; padding:.25rem .125rem; }
+.pin .pag b { min-width:7rem; font:600 .75rem/1 var(--font-mono); color:var(--ink); } .pin .pag .pt { color:var(--soft); font:400 .75rem/1 var(--font-mono); margin-left:auto; }
+#prneed { --c:var(--stuck); color:var(--stuck); margin-left:.5rem; padding:.1875rem .375rem; text-decoration:none; }
+.arow .rst { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:.25rem 1.25rem; border-top:.0625rem solid var(--line); padding-top:.5rem; font:400 .75rem/1.4 var(--font-mono); color:var(--soft); }
+.arow .rst b { font-weight:600; color:var(--mid); }
+.pill.pr-open { --c:var(--waiting); } .pill.pr-merged { --c:var(--working); } .pill.pr-closed { --c:var(--soft); }
+.pill.idle, .pill.offline { --c:var(--soft); }
+.sr { position:absolute; width:.0625rem; height:.0625rem; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.pipe { list-style:none; margin:.25rem 0 0; padding:0; }
+.pipe li { position:relative; display:flex; gap:.625rem; align-items:flex-start; padding:0 0 .625rem; }
+.pipe li:not(:last-child)::before { content:""; position:absolute; left:.5rem; top:1.125rem; bottom:-.125rem; width:.0625rem; background:var(--edge); }
+.pdot { flex:none; width:1.125rem; height:1.125rem; border-radius:50%; box-sizing:border-box; display:grid; place-items:center; font:700 .6875rem/1 ui-sans-serif, system-ui, sans-serif; color:var(--bg); background:var(--raise); border:.125rem solid var(--faint); z-index:1; }
+.step-running .pdot { border-color:var(--edge); border-top-color:var(--you); animation:spin .9s linear infinite; }
+.step-done .pdot { background:var(--working); border-color:var(--working); color:var(--bg); }
+.step-warn .pdot { background:var(--waiting); border-color:var(--waiting); color:var(--bg); }
+.step-interrupted .pdot { border-color:var(--faint); color:var(--soft); background:var(--raise); }
+.step-interrupted .ptext { color:var(--soft); }
+.step-failed .pdot { background:var(--stuck); border-color:var(--stuck); color:var(--bg); }
+.step-pending .ptext { color:var(--soft); }
+.step-failed .ptext { font-weight:600; }
+.ptext { min-width:0; overflow-wrap:anywhere; font-size:.8125rem; line-height:1.125rem; color:var(--ink); }
+.pnote { display:block; color:var(--soft); font-size:.8125rem; line-height:1.3; }
+.grp { margin-top:.25rem; }
+@media (prefers-reduced-motion: reduce) { .step-running .pdot { animation:none; border-style:dashed; border-color:var(--you); } }
+
+/* Chat: the fins, the pane, the right panel. */
+#pane-chat { display:grid; grid-template-columns:max-content minmax(0,1fr) 19.5rem; grid-template-rows:minmax(0,1fr); gap:0; flex:1; min-height:23.75rem; }
+/* The chat takes what height is left, so the page itself never scrolls. */
+main:has(#pane-chat:not([hidden])) { display:flex; flex-direction:column; height:100dvh; padding-bottom:.875rem; }
+#talk, #jobs { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--raise); border:.0625rem solid var(--edge); border-radius:.25rem; }
+/* The agents are fins on the left. The selected fin and the chat pane are one outlined shape. Stacking, bottom to top: an inactive
+   fin, the pane, the selected fin: the pane's outline runs unbroken under the inactive fins and opens only under the selected one. */
+#side, #dside, #xside { display:flex; flex-direction:column; min-width:0; min-height:0; }
+#chips, #dchips, #xchips { display:grid; grid-template-columns:max-content; justify-content:start; } /* every tab as wide as the widest */
+.chip { position:relative; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:.625rem; width:auto; min-width:7.5rem; height:2.75rem; margin:0 0 .5rem; padding:0 .875rem; white-space:nowrap;
+  font:500 .875rem var(--font-display); letter-spacing:.04em; color:var(--soft); background:var(--side); border:var(--outline) solid var(--ctl); border-right:0; border-radius:.25rem 0 0 .25rem; }
+.chip .cname { overflow:hidden; text-overflow:ellipsis; flex:1; text-align:left; }
+/* Right Hand's tab, in both lists: gold name with a hard shadow, a crown over the first letter. The tab keeps its height. */
+:root { --gold:#7a5900; --gold-shadow:#e3c775; --crown:#8a6500; }
+@media (prefers-color-scheme: dark) { :root { --gold:#f5c542; --gold-shadow:#2b1f00; --crown:#f5c542; } }
+.chip.rh .cname { position:relative; margin-top:-.5rem; padding-top:.5rem; color:var(--gold); text-shadow:.0625rem .0625rem 0 var(--gold-shadow); font-weight:600; }
+.chip.rh .crown { position:absolute; top:.125rem; left:0; width:.8125rem; height:.5625rem; fill:var(--crown); pointer-events:none; }
+/* The kinds of call a tab has for the owner: one square each, in a fixed order, right-aligned. The colour is not all there is: the tooltip and aria-label say it in words. */
+.calls { flex:none; display:flex; align-items:center; gap:.25rem; margin-left:auto; }
+.calls i { display:block; width:.5625rem; height:.5625rem; animation:callfade 1.6s ease-in-out infinite; }
+.k-decision { background:var(--k-decision); } .k-blocked { background:var(--k-blocked); } .k-permission { background:var(--k-permission); } .k-pr { background:var(--k-pr); }
+@keyframes callfade { 0%, 100% { opacity:.2; } 50% { opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .calls i { animation:none; } }
+/* The Chat link's corner mark, while any call waits: it takes the colour of the most severe kind (blocked, permission, decision, pr). The words are in the link's aria-label and title. */
+nav a.call::after { content:""; position:absolute; right:.25rem; bottom:.3125rem; width:.4375rem; height:.4375rem; border:solid var(--mark); border-width:0 .125rem .125rem 0; pointer-events:none; animation:callfade 1.6s ease-in-out infinite; }
+nav a.call-blocked { --mark:var(--k-blocked); } nav a.call-permission { --mark:var(--k-permission); } nav a.call-decision { --mark:var(--k-decision); } nav a.call-pr { --mark:var(--k-pr); }
+@media (prefers-reduced-motion: reduce) { nav a.call::after { animation:none; } }
+.chip:hover { background:var(--row); }
+.chip.on { z-index:3; width:auto; margin-right:-.0625rem; color:var(--ink); font-weight:600; background:var(--raise); border-color:var(--you); box-shadow:var(--tabglow); }
+.chip.on::before { content:""; position:absolute; top:-.0625rem; left:-.0625rem; width:.625rem; height:.625rem; border:solid var(--you); border-width:.125rem 0 0 .125rem; pointer-events:none; }
+/* Subagent dots on the left outline of a tab. The outline is --outline (.0625rem). Each dot is 5 outlines (.3125rem) square, centred on
+   the outline, in a 1 outline halo (--ring, the tab's own colour) so a dot never sits on the outline colour, which it cannot be told from.
+   Arithmetic, tab height 2.75rem = 44 outlines, corner radius .25rem = 4 outlines, the bottom outline 1:
+     first dot starts at 5 (the .sq top is 4 inside the border, so 5 from the tab's top edge: below the 4 radius);
+     pitch = dot 5 + gap 1 = 6 equal steps; six dots end at 5 + 6*6 - 1 = 40, which is 44 - radius 4: above the bottom corner too. Six fit.
+   The selected tab's corner mark (10 high) lies under the first dot. Above six: five dots and the dash as the sixth slot, a bar
+   as wide as a dot and 2 outlines high with 1.5 above and below, so the six slots keep the pitch. */
+.sq { position:absolute; z-index:5; top:calc(var(--outline) * 4); left:calc(var(--outline) * -3); display:flex; flex-direction:column; gap:var(--outline); pointer-events:none; }
+.sq i { display:block; width:calc(var(--outline) * 5); height:calc(var(--outline) * 5); background:var(--working); box-shadow:0 0 0 var(--outline) var(--ring); }
+.sq i.w, .sq i.wait { background:var(--waiting); }
+.sq i.d { height:calc(var(--outline) * 2); margin:calc(var(--outline) * 1.5) 0; }
+.chip { --outline:.0625rem; --ring:var(--side); }
+.chip.on { --ring:var(--raise); }
+.chip:hover:not(.on) { --ring:var(--row); }
+.chip:focus-visible { outline-offset:-.1875rem; z-index:4; }
+#pane-chat > #talk { position:relative; z-index:2; border:.0625rem solid var(--you); border-radius:0 .25rem .25rem .25rem; box-shadow:var(--glow); }
+#pane-chat > #talk::before { display:none; }
+#jobs { margin-left:.75rem; background:var(--half); color:var(--mid); --bkc:var(--ctl); }
+#room { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:.875rem; padding:1rem; overflow-anchor:none; }
+#room > * { flex:none; }
+#room > :first-child { margin-top:auto; }
+.day { align-self:center; font:500 .75rem/1.4 var(--font-mono); color:var(--soft); padding:.5rem 0 .125rem; }
+.msg { display:flex; flex-direction:column; align-items:flex-start; }
+.msg.mine { align-items:flex-end; }
+.who { font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--working); padding:.25rem .25rem .125rem; }
+.mine .who { color:var(--soft); }
+.bubble { max-width:min(80%, 72ch); min-width:0; padding:.625rem .875rem; background:var(--raise2); border:.0625rem solid var(--edge); border-radius:.25rem; }
+.mine .bubble { background:var(--mine); border-color:var(--mineedge); }
+.bubble.bad { box-shadow:inset 0 0 0 .09375rem var(--stuck); }
+.text { overflow-wrap:anywhere; font-size:.9375rem; line-height:1.65; }
+.bubble .text { font-family:"Victor Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:300; font-size:.875rem; }
+.bubble .text :is(code, pre) { font-weight:400; } .bubble .text :is(strong, b) { font-weight:600; }
+.text p { margin:0 0 .75rem; } .text > :last-child { margin-bottom:0; }
+.text ul, .text ol { margin:0 0 .75rem; padding-left:1.4em; } .text li { margin-bottom:.375rem; }
+.text h4 { margin:.875rem 0 .375rem; font:600 .9375rem var(--font-display); }
+pre { margin:0 0 .75rem; padding:.625rem .75rem; overflow-x:auto; background:var(--well); border:.0625rem solid var(--edge); border-radius:.1875rem; font-size:.8125rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+code { font-size:.92em; }
+.text :not(pre) > code { background:color-mix(in srgb, var(--ink) 9%, transparent); border-radius:.125rem; padding:.0625rem .3125rem; }
+.scroll { overflow-x:auto; margin-bottom:.75rem; } table { border-collapse:collapse; font-size:.8125rem; } th, td { border:.0625rem solid var(--edge); padding:.25rem .5625rem; text-align:left; vertical-align:top; }
+.quote { font-size:.75rem; color:var(--soft); border-bottom:.0625rem solid var(--edge); margin-bottom:.375rem; padding-bottom:.1875rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.files { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.5rem; margin-bottom:.375rem; }
+.files img { display:block; max-width:min(100%, 20rem); max-height:15rem; border-radius:.1875rem; }
+.file { display:inline-block; padding:.375rem .75rem; border:.0625rem solid var(--edge); border-radius:.1875rem; background:var(--raise); overflow-wrap:anywhere; }
+#attached { display:flex; flex-wrap:wrap; gap:.5rem; padding:.5rem 1rem 0; border-top:.0625rem solid var(--line); }
+#attached[hidden] { display:none; }
+.pending { display:flex; align-items:center; gap:.5rem; max-width:100%; padding:.25rem .375rem .25rem .625rem; border:.0625rem solid var(--edge); border-radius:.1875rem; font-size:.8125rem; overflow-wrap:anywhere; }
+#compose #attachbtn { flex:none; width:2.75rem; padding:0; display:grid; place-items:center; color:var(--mid); }
+#compose #attachbtn svg { width:1.25rem; height:1.25rem; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+#compose #attachbtn:hover { color:var(--ink); }
+#pane-chat > #talk.dropping { outline:.1875rem dashed var(--you); outline-offset:-.375rem; }
+#talk.dropping::after { content:"Drop to attach"; position:absolute; left:1rem; right:1rem; bottom:.6875rem; height:3.125rem; box-sizing:border-box; display:grid; place-items:center; padding:0 1rem; font:600 .875rem/1.2 var(--font-display); letter-spacing:.08em; text-transform:uppercase; color:var(--ink); background:var(--raise2); border:.0625rem solid var(--you); border-radius:.25rem; pointer-events:none; }
+.pending.art { flex-wrap:wrap; }
+.pending.art .aname { color:var(--ink); }
+.pending.art .anote { font:400 .75rem/1.3 var(--font-mono); color:var(--soft); }
+.pending.art .bar { flex:none; width:6rem; height:.375rem; background:var(--well); border:.0625rem solid var(--edge); border-radius:.1875rem; overflow:hidden; }
+.pending.art .bar i { display:block; height:100%; background:var(--you); }
+.pending.err { border-color:var(--stuck); }
+.pending.err .anote { color:var(--stuck); }
+.pending button.retry { min-height:1.75rem; height:auto; padding:.25rem .875rem; font-size:.75rem; line-height:1.2; letter-spacing:.06em; white-space:nowrap; }
+.pending button.retry::after { display:none; }
+.file.att.gone { color:var(--soft); background:var(--half); border-style:dashed; cursor:default; }
+.file.att.gone span { font:400 .75rem/1.3 var(--font-mono); }
+.pending img { width:2.25rem; height:2.25rem; object-fit:cover; border-radius:.125rem; }
+.answers { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .875rem; margin-top:.5rem; }
+.agrp { display:inline-flex; align-items:center; gap:.25rem; padding:.125rem 0; text-decoration:none; color:var(--soft); font:400 .6875rem/1 var(--font-mono); }
+.agrp .an { margin-right:.125rem; max-width:8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agrp i { display:block; flex:none; width:.5625rem; height:.5625rem; background:var(--working); }
+.agrp .more { margin-left:.0625rem; } .agrp:hover .an { color:var(--ink); }
+.meta { display:flex; justify-content:flex-end; gap:.625rem; margin-top:.25rem; font:400 .75rem/1.4 var(--font-mono); color:var(--soft); }
+.reply { border:0; background:none; padding:0; color:var(--soft); font:400 .75rem/1.4 var(--font-mono) !important; }
+.reply:hover:not(:disabled), .quoteit:hover:not(:disabled) { color:var(--you); box-shadow:none; }
+.meta { align-items:center; gap:.25rem; }
+.meta :is(.reply, .quoteit) { padding:.85rem .5rem; margin:-.85rem 0; }
+.quoteit { border:0; background:none; color:var(--soft); font:400 .75rem/1.4 var(--font-mono) !important; }
+.text blockquote { margin:0 0 .75rem; padding:.5rem .75rem; border-left:.25rem solid var(--you); border-radius:0 .1875rem .1875rem 0; background:color-mix(in srgb, var(--ink) 7%, transparent); color:var(--ink); }
+.text blockquote blockquote { margin:.5rem 0 0; }
+.text blockquote .qh { display:block; margin-bottom:.25rem; font:500 .75rem/1.4 var(--font-mono); color:var(--soft); }
+.text blockquote .qh strong { color:var(--ink); font-weight:600; }
+.text blockquote > :last-child { margin-bottom:0; }
+.progress { font:500 .75rem/1.4 var(--font-mono); color:var(--soft); padding:.1875rem .25rem 0; }
+.progress.working { color:var(--working); font-weight:500; } .progress.permission { color:var(--you); } .progress.failed { color:var(--stuck); }
+#room .meta + .progress { }
+/* Waiting card (a question or a permission request). */
+#room > .ask { align-self:flex-start; width:min(100%, 72ch); margin:.25rem 0; padding:.875rem; display:flex; flex-direction:column; gap:.625rem; background:var(--raise2); border:.0625rem solid var(--edge); border-radius:.25rem; }
+#room > .ask.closed { background:var(--half); }
+#room > .ask:not(.closed) { background:var(--waitwash); border-color:color-mix(in srgb, var(--waiting) 50%, transparent); }
+.why { margin:0; font:400 .8125rem/1.4 var(--font-body); color:var(--soft); overflow-wrap:anywhere; }
+.why b { font-weight:600; }
+.ask h3 { margin:0; font:600 1rem/1.3 var(--font-display); overflow-wrap:anywhere; }
+.ask .small { font:400 .75rem/1.4 var(--font-mono); }
+.facts { display:grid; grid-template-columns:minmax(0,max-content) minmax(0,1fr); gap:.375rem .875rem; margin:.25rem 0; padding:.625rem .75rem; border-radius:.1875rem; background:var(--well); border:.0625rem solid var(--edge); min-width:0; max-width:100%; }
+.facts dt { font:600 .875rem/1.5 var(--font-body); color:var(--soft); min-width:0; overflow-wrap:anywhere; max-width:14rem; }
+.facts dd { margin:0; min-width:0; font:400 .875rem/1.5 var(--font-body); color:var(--ink); overflow-wrap:anywhere; }
+.facts dd.solo { grid-column:1 / -1; }
+@media (max-width:40rem) { .facts { grid-template-columns:minmax(0,1fr); } .facts dt { max-width:none; } }
+.opts { display:grid; gap:.375rem; margin-top:.25rem; }
+.opt { display:block; width:100%; text-align:left; border-radius:.1875rem; padding:.5625rem .8125rem; text-transform:none; letter-spacing:normal; font:400 .875rem/1.4 var(--font-body); }
+.opt .name { font:600 .875rem var(--font-display); letter-spacing:.04em; color:var(--you); } .opt .cost { display:block; font-size:.8125rem; color:var(--soft); }
+.opt.pick { background:color-mix(in srgb, var(--you) 12%, var(--raise)); }
+.waitpill { --c:var(--waiting); align-self:flex-start; display:inline-flex; align-items:center; gap:.375rem; padding:.25rem .5rem; font:600 .6875rem/1 var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--waiting); border:.0625rem solid currentColor; border-radius:.125rem; background:var(--waitwash); }
+.waitpill::before { content:""; width:.375rem; height:.375rem; border-radius:50%; background:currentColor; animation:breathe 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .waitpill::before { animation:none; } }
+/* The strip of open questions above the message box. */
+.pin { flex:none; border-top:.0625rem solid color-mix(in srgb, var(--waiting) 50%, transparent); background:var(--waitwash); color:var(--ink); padding:.75rem 1rem; display:flex; flex-direction:column; gap:.375rem; max-height:30vh; overflow:auto; }
+.pin h2 { margin:0 0 .125rem; font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--waiting); }
+.pinrow { display:flex; align-items:center; gap:.75rem; width:100%; text-align:left; background:var(--raise); color:var(--ink); border:.0625rem solid var(--waiting); border-radius:.1875rem; padding:.375rem .375rem .375rem .75rem; cursor:pointer; font-size:.8125rem; font-weight:400; }
+.pinrow b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0; }
+.pinrow .meta { color:var(--soft); white-space:nowrap; margin:0; } .pinrow .go { color:var(--you); font:600 .75rem/1 var(--font-display); letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; padding:.5rem; }
+.pinrow::before { content:""; flex:none; width:.4375rem; height:.4375rem; background:var(--waiting); transform:rotate(45deg); }
+/* Controls on a tinted surface (banner, waiting card) take a stronger border, so that it keeps 3:1 against the tint. */
+.notice button, .ask :is(button, input) { border-color:var(--soft); }
+.hit { outline:.125rem solid var(--you); outline-offset:.125rem; }
+/* Right panel. */
+#unfinished { font-variant-numeric:tabular-nums; overflow-anchor:none; display:flex; flex-direction:column; flex:0 1 auto; min-height:0; max-height:50%; border-top:.0625rem solid var(--line); font-size:.8125rem; }
+#unfinished .ufbody { overflow:auto; min-height:0; padding:.375rem 1rem .625rem; }
+.ufrow { display:block; padding:.3125rem 0; border-bottom:.0625rem solid var(--line); }
+.ufrow:last-child { border:0; }
+.ufrow b { font:600 .875rem var(--font-display); }
+.ufrow .uf { display:block; margin-top:.125rem; }
+.uf { color:var(--soft); }
+.uf code { font-family:var(--font-mono); }
+.uf.mid { color:var(--working); font-family:var(--font-mono); }
+.uf.none { color:var(--soft); }
+button.uf.need { color:var(--you); background:none; border:0; padding:0; min-height:0; font:inherit; text-decoration:underline; cursor:pointer; text-align:left; text-transform:none; letter-spacing:normal; justify-content:flex-start; }
+#unfinished.hit { outline:.125rem solid var(--you); }
+#jobs h2 { margin:0; padding:.875rem 1rem; font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--mid); border-bottom:.0625rem solid var(--line); flex:none; }
+#bar { flex:1; min-height:11rem; overflow-y:auto; font-size:.8125rem; }
+.idle-all { padding:.75rem 1rem; color:var(--soft); }
+.runner { padding:.625rem 1rem; }
+.runner + .runner { border-top:.0625rem solid var(--line); }
+.runner .head { display:flex; gap:.5rem; align-items:center; color:var(--working); font-weight:700; }
+.runner .head button { margin-left:auto; min-height:2rem; padding:.25rem .75rem; }
+.task { font-size:.8125rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:.25rem; color:var(--mid); }
+.task.untitled { color:var(--soft); font-style:italic; }
+.step { color:var(--soft); font:400 .75rem/1.4 var(--font-mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* Composer. */
+#flash { padding:0 1rem; }
+#flash:empty { display:none; }
+#renewed { margin:0 0 .5rem; font-size:.875rem; color:var(--soft); }
+#renewed[hidden] { display:none; }
+#replying { display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:.25rem 1rem; border-top:.0625rem solid var(--line); font:400 .75rem/1.4 var(--font-mono); color:var(--soft); }
+#quotes { display:flex; flex-direction:column; gap:.5rem; max-height:19rem; overflow-y:auto; padding:.75rem 1rem 0; border-top:.0625rem solid var(--line); }
+#quotes[hidden] { display:none; }
+.qcard { display:flex; align-items:flex-start; gap:.5rem; padding:.5rem .25rem .5rem .75rem; background:var(--well); border:.0625rem solid var(--edge); border-left:.25rem solid var(--you); border-radius:.1875rem; }
+.qcard .qbody { flex:1; min-width:0; }
+.qcard .qhead { font:500 .75rem/1.4 var(--font-mono); color:var(--soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.qcard .qhead b { color:var(--ink); font-weight:600; }
+.qcard .qtext { margin-top:.125rem; font:300 .8125rem/1.5 "Victor Mono", ui-monospace, monospace; color:var(--ink); overflow-wrap:anywhere; white-space:pre-wrap; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.qcard .qx { flex:none; min-width:2.75rem; min-height:2.75rem; padding:0; margin:-.375rem 0; color:var(--soft); border-color:transparent; }
+.qcard .qx::after { display:none; }
+.qcard .qx svg { width:1rem; height:1rem; }
+#compose { display:flex; gap:.625rem; padding:.875rem 1rem; border-top:.0625rem solid var(--line); align-items:flex-end; }
+#compose textarea { flex:1; height:2.75rem; max-height:40vh; padding-block:.6015625rem .7109375rem; font-family:"Victor Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:300; font-size:.875rem; line-height:1.5; }
+#compose textarea.multi { padding-block:.34375rem .40625rem; }
+#compose button { height:2.75rem; padding:0 1.25rem; }
+#earlier { align-self:center; }
+.closed button:disabled { color:var(--soft); }
+.closed button.chosen:disabled { color:var(--you); border-color:var(--you); box-shadow:0 0 0 .0625rem var(--you); }
+.closed .actions button.chosen:disabled { color:var(--ink); background:color-mix(in srgb, var(--working) 16%, var(--half)); border-color:var(--working); box-shadow:0 0 0 .0625rem var(--working); gap:.5rem; }
+.closed .actions button.chosen:disabled::after { display:none; }
+.closed .actions button.chosen .tick { flex:none; width:1.5rem; height:1.5rem; margin-block:-.25rem; color:var(--working); }
+.closed .actions button.chosen.no:disabled { background:color-mix(in srgb, var(--stuck) 12%, var(--half)); border-color:var(--stuck); box-shadow:0 0 0 .0625rem var(--stuck); }
+.closed .actions button.chosen.no .tick { color:var(--stuck); }
+.actions:has(.chosen) button:not(.chosen) { background:transparent; }
+.actions { display:flex; flex-wrap:wrap; gap:.375rem; margin-top:.25rem; align-items:center; }
+.actions input { flex:1 1 12.5rem; width:auto; }
+.rulebox { margin:0; padding:.5rem .75rem; border:.0625rem solid var(--edge); border-left:.25rem solid var(--you); border-radius:.1875rem; background:var(--raise); display:flex; flex-direction:column; gap:.25rem; }
+.rulebox .label { color:var(--you); }
+.rulebox p { margin:0; font:400 .875rem/1.45 var(--font-body); color:var(--ink); overflow-wrap:anywhere; }
+.rulebox code { font:400 .75rem/1.4 var(--font-mono); color:var(--soft); overflow-wrap:anywhere; }
+.rulebox.none { border-left-color:var(--waiting); }
+.rulebox.none .label { color:var(--waiting); }
+.rulebox.none p { color:var(--soft); }
+@media (max-width:30rem) { .ask .actions button { flex:1 1 100%; } }
+.closed .opt.chosen:disabled { color:var(--ink); border-color:var(--working); box-shadow:0 0 0 .0625rem var(--working); }
+.opt.chosen { position:relative; display:flex; align-items:center; gap:.75rem; background:color-mix(in srgb, var(--working) 16%, var(--half)); border-color:var(--working); box-shadow:0 0 0 .0625rem var(--working); }
+.opt.chosen .body { flex:1; min-width:0; }
+.opt.chosen .name { color:var(--ink); }
+.opt.chosen .tick { flex:none; width:2.25rem; height:2.25rem; max-width:2.5rem; max-height:2.5rem; color:var(--working); }
+.opts:has(.chosen) .opt:not(.chosen) { background:transparent; }
+.opts:has(.chosen) .opt:not(.chosen) .name { color:var(--soft); }
+.yours { display:flex; align-items:center; gap:.75rem; padding:.625rem .8125rem; border-radius:.1875rem; background:color-mix(in srgb, var(--working) 16%, var(--half)); border:.0625rem solid var(--working); color:var(--ink); margin:0; }
+.yours .label { font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--ink); flex:none; }
+.yours .ans { font-size:.9375rem; overflow-wrap:anywhere; }
+.badge { margin-left:.5rem; font:600 .625rem/1 var(--font-mono); text-transform:uppercase; letter-spacing:.08em; background:var(--you); color:var(--onyou); border-radius:.125rem; padding:.125rem .375rem; }
+/* The quota widget in the top bar: two lines on purpose (5 h above, 7 d below). It shrinks by the width of the bar: first the bars
+   go, then the labels and reset times (icon and percents), and last it leaves the title's line for one of its own. */
+#top { container: top / inline-size; }
+#quota { display:contents; }
+.quota { display:flex; align-items:center; flex-basis:100%; order:5; margin:.125rem 0 0; font:400 .6875rem/1.2 var(--font-mono); font-variant-numeric:tabular-nums; color:var(--faint); }
+.acct { display:flex; align-items:center; gap:.5rem; padding:0 .875rem; }
+.lines { min-width:0; }
+.q .reset { white-space:nowrap; }
+/* The 5 h row when the limit is hit: it takes the place of the bar, the percent and the reset time, and says it in words. */
+.q .st { grid-column:2 / -1; display:flex; align-items:center; gap:.375rem; font-weight:500; color:var(--ink); min-width:0; }
+.q.lim .lbl, .q.rst .lbl { color:var(--soft); }
+.si { width:.8125rem; height:.8125rem; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+.q.lim .st .si { color:var(--stuck); } .q.rst .st .si { color:var(--working); }
+.q.lim .st b { font-weight:600; }
+.q.lim .on-rst, .q.rst .on-lim { display:none; }
+/* The quota group is a button: it shows the clock time of the reset. */
+button.acct { text-transform:none; letter-spacing:0; font:inherit; font-weight:400; color:inherit; text-align:left; border:0; background:none; min-height:0; padding:0 .875rem; border-radius:.1875rem; cursor:pointer; }
+button.acct::after { display:none; }
+button.acct:hover:not(:disabled) { box-shadow:none; border-color:transparent; color:inherit; }
+.quota { position:relative; }
+.tip { position:absolute; z-index:9; top:calc(100% + .375rem); right:0; width:max-content; max-width:calc(100vw - 2rem); padding:.5rem .75rem; background:var(--raise); color:var(--ink); border:.0625rem solid var(--edge); border-radius:.1875rem; box-shadow:var(--glow); font:400 .75rem/1.5 var(--font-mono); }
+.tip[hidden] { display:none; }
+.quota:has(.q.rst) .tip { display:none; }
+.acct + .acct { border-left:.0625rem solid var(--edge); } .acct:first-of-type { padding-left:0; } .acct:last-of-type { padding-right:0; }
+.pi { width:1.125rem; height:1.125rem; flex:none; }
+.lines { display:flex; flex-direction:column; gap:.375rem; }
+.q { display:grid; grid-template-columns:2rem; align-items:center; gap:.5rem; white-space:nowrap; }
+.q .lbl, .q .bar, .q .reset, .age { display:none; }
+.lbl { font:600 .6875rem/1.2 var(--font-display); letter-spacing:.16em; text-transform:uppercase; color:var(--faint); }
+.nodata { display:inline; color:var(--faint); }
+.bar { height:.25rem; border-radius:.125rem; background:var(--line); overflow:hidden; } .bar i { display:block; height:100%; background:var(--you); }
+.q.warn .bar i { background:var(--waiting); } .q.hot .bar i { background:var(--stuck); }
+.pct { text-align:right; color:var(--faint); } .q.warn .pct { color:var(--waiting); } .q.hot .pct { color:var(--stuck); }
+.acct.stale .pct { color:var(--faint); }
+.acct.stale .reset { display:none !important; } .acct.stale .age { display:inline !important; color:var(--stuck); }
+@container top (min-width:37.3125rem) { .quota.n1 { flex-basis:auto; order:0; margin:0 0 0 1.375rem; } }
+@container top (min-width:41.6875rem) { .quota.n2 { flex-basis:auto; order:0; margin:0 0 0 1.375rem; } }
+@container top (min-width:46.0625rem) { .quota.n3 { flex-basis:auto; order:0; margin:0 0 0 1.375rem; } }
+@container top (min-width:50.4375rem) { .quota.n4 { flex-basis:auto; order:0; margin:0 0 0 1.375rem; } }
+@container top (min-width:43.875rem) { .quota.n1 .q { grid-template-columns:1.25rem 2rem 10.5rem; } .quota.n1 .lbl, .quota.n1 .reset { display:inline; } }
+@container top (min-width:54.8125rem) { .quota.n2 .q { grid-template-columns:1.25rem 2rem 10.5rem; } .quota.n2 .lbl, .quota.n2 .reset { display:inline; } }
+@container top (min-width:65.75rem) { .quota.n3 .q { grid-template-columns:1.25rem 2rem 10.5rem; } .quota.n3 .lbl, .quota.n3 .reset { display:inline; } }
+@container top (min-width:50.75rem) { .quota.n1 .q { grid-template-columns:1.25rem 4rem 2rem 10.5rem; } .quota.n1 .bar { display:block; } }
+@container top (min-width:68.5625rem) { .quota.n2 .q { grid-template-columns:1.25rem 4rem 2rem 10.5rem; } .quota.n2 .bar { display:block; } }
+
+/* One column below 50rem. */
+@media (max-width:50rem) {
+  .arow { grid-template-columns:minmax(0,1fr); } .arow.ahead { display:none; }
+  #quota .quota { order:4; margin:0; flex-basis:100%; }
+  /* Narrow: the quota is a full-width line, a touch target in every state, with every part of its rows shown. */
+  button.acct { min-height:2.75rem; padding:.25rem .5rem; width:100%; }
+  .quota .q { grid-template-columns:1.25rem 4rem 2rem minmax(0,1fr); }
+  .q .lbl, .q .reset { display:inline; } .q .bar { display:block; }
+  .tip { left:0; right:0; width:auto; max-width:none; }
+  #pane-chat { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) 12rem; }
+  #jobs { margin:.5rem 0 0; }
+  /* The fins become a row that scrolls sideways; the pane's top border runs under them and the selected fin covers it. */
+  #chips, #dchips, #xchips { display:flex; flex-direction:row; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; align-items:flex-end; scrollbar-width:none; padding:0; }
+  .chip { flex:0 0 auto; width:auto; min-width:0; margin:0 .5rem 0 0; border-radius:.25rem .25rem 0 0; border-right:var(--outline) solid var(--ctl); border-bottom:0; }
+  .chip.on { width:auto; margin-right:.5rem; border-right-color:var(--you); box-shadow:none; margin-bottom:-.0625rem; height:2.8125rem; }
+  #pane-chat > #talk { margin-top:-.0625rem; border-radius:0 .25rem .25rem .25rem; }
+  .pinrow .meta { display:none; }
+  #jobs h2 { padding:.375rem 1rem; } .runner { padding:.375rem 1rem; }
+  #bar { min-height:0; }
+}
+
+/* Docs: the book site of a project in a frame, in the D.Log pane and with the D.Log fins. */
+#pane-docs #xpane { padding:0; overflow:hidden; }
+#xpane .xp iframe { display:block; width:100%; height:max(30rem, calc(100dvh - 9rem)); border:0; background:var(--raise); }
+#xpane .d-empty { padding:1rem 1.25rem; }
+/* D.Log: the decision log. It reuses the fins (.chip), the pills, the card and the top bar. */
+#pane-dlog, #pane-docs { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:0; min-height:23.75rem; }
+#dpane, #xpane { position:relative; z-index:2; min-width:0; background:var(--raise); border:.0625rem solid var(--you); border-radius:0 .25rem .25rem .25rem; box-shadow:var(--glow); padding:1rem 1.25rem 1.25rem; }
+.xp[hidden], .dp[hidden], .d-e[hidden], .d-chain[hidden], .d-empty[hidden] { display:none; }
+.chip .cnum { flex:none; font:500 .75rem/1 var(--font-mono); color:var(--soft); }
+.chip.on .cnum { color:var(--mid); }
+.d-lead h2 { margin:0 0 .25rem; font:600 1.125rem/1.3 var(--font-display); letter-spacing:.04em; }
+.d-lead h2 small { font:500 .8125rem var(--font-mono); letter-spacing:0; color:var(--soft); margin-left:.5rem; }
+.d-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .75rem; margin:0 0 1rem; }
+.d-filters { display:flex; flex-wrap:wrap; gap:.375rem; }
+button.d-f { min-height:2.25rem; padding:.25rem .75rem; font:600 .75rem/1 var(--font-display); letter-spacing:.08em; text-transform:uppercase; border-color:var(--ctl); color:var(--mid); }
+button.d-f::after { display:none; }
+button.d-f[aria-pressed="true"] { color:var(--onyou); background:var(--you); border-color:var(--you); }
+button.d-f .n { font:500 .6875rem var(--font-mono); letter-spacing:0; margin-left:.375rem; }
+.d-tools { display:flex; align-items:center; gap:.625rem; margin-left:auto; }
+.d-rc { font:500 .75rem/1.2 var(--font-mono); color:var(--soft); white-space:nowrap; }
+.d-search { position:relative; width:18rem; flex:none; }
+.d-search svg { position:absolute; left:.6875rem; top:50%; width:1rem; height:1rem; transform:translateY(-50%); color:var(--soft); pointer-events:none; }
+.d-search input { min-height:2.25rem; height:2.25rem; padding:.25rem 2.25rem .25rem 2.25rem; font:400 .75rem/1 var(--font-mono); }
+.d-search input::-webkit-search-cancel-button { display:none; }
+.d-search button.d-x { position:absolute; right:.1875rem; top:50%; transform:translateY(-50%); width:1.875rem; min-height:1.875rem; height:1.875rem; padding:0; display:grid; place-items:center; border:0; background:none; color:var(--soft); border-radius:.125rem; cursor:pointer; }
+.d-search button.d-x::after { display:none; }
+.d-search button.d-x:hover { background:var(--row); color:var(--ink); }
+.d-search button.d-x svg { position:static; transform:none; width:.875rem; height:.875rem; color:inherit; }
+.d-search button.d-x[hidden], .d-rc[hidden] { display:none; }
+.d-empty a { color:var(--you); margin-left:.375rem; }
+mark { color:var(--ink); background:color-mix(in srgb, var(--waiting) 26%, transparent); box-shadow:inset 0 -.125rem 0 var(--waiting); border-radius:.125rem; padding:0 .0625rem; }
+.d-chain { margin:0 0 1rem; padding:1rem 1rem .5rem; }
+.d-chain:last-of-type { margin-bottom:0; }
+.d-chain > header { display:flex; align-items:baseline; justify-content:space-between; gap:.75rem; margin:0 0 .5rem; padding-bottom:.5rem; border-bottom:.0625rem solid var(--line); }
+.d-chain h3 { margin:0; font:600 1rem/1.3 var(--font-display); letter-spacing:.04em; overflow-wrap:anywhere; }
+.d-chain h3 .k { font:600 .6875rem var(--font-mono); letter-spacing:.08em; color:var(--soft); margin-right:.5rem; }
+.d-count { flex:none; font:500 .75rem/1.2 var(--font-mono); color:var(--soft); white-space:nowrap; }
+.d-tl { list-style:none; margin:0; padding:0; }
+.d-e { position:relative; display:block; margin:0; padding:.625rem .75rem .75rem 2.25rem; border-radius:.1875rem; --c:var(--soft); }
+.d-e::before { content:""; position:absolute; left:.6875rem; top:0; bottom:0; width:.125rem; background:var(--edge); }
+.d-e.vfirst::before { top:1.1875rem; }
+.d-e.vlast::before { bottom:auto; height:1.1875rem; }
+.d-e.vfirst.vlast::before { display:none; }
+.d-e::after { content:""; position:absolute; left:.375rem; top:.8125rem; width:.8125rem; height:.8125rem; border-radius:50%; background:var(--raise); border:.1875rem solid var(--c); }
+.d-e.s-merged { --c:var(--working); } .d-e.s-changed { --c:var(--waiting); } .d-e.s-decided { --c:var(--soft); } .d-e.s-deployed { --c:var(--working); }
+.d-e.s-merged::after, .d-e.s-deployed::after { background:var(--c); }
+.d-e.muted { background:var(--well); color:var(--soft); }
+.d-e.muted::after { background:var(--well); border-style:dotted; }
+.d-e.muted .d-title { color:var(--soft); text-decoration:line-through; text-decoration-thickness:.09375rem; font-weight:500; }
+.d-e.muted .d-dec { color:var(--soft); }
+.d-head { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .625rem; }
+a.d-id { font:700 .8125rem/1 var(--font-mono); color:var(--you); text-decoration:none; padding:.1875rem .375rem; border:.0625rem solid var(--you); border-radius:.125rem; }
+a.d-id:hover { background:var(--mine); }
+.d-title { font:600 .9375rem/1.3 var(--font-display); letter-spacing:.02em; color:var(--ink); min-width:0; overflow-wrap:anywhere; }
+.d-head .pill { margin-left:auto; }
+.d-dec { margin:.25rem 0 0; color:var(--ink); overflow-wrap:anywhere; }
+.d-why { margin:.125rem 0 0; font-size:.8125rem; line-height:1.45; color:var(--soft); overflow-wrap:anywhere; }
+.d-why b { font:600 .6875rem var(--font-display); letter-spacing:.14em; text-transform:uppercase; margin-right:.375rem; color:var(--soft); }
+.d-meta { display:flex; flex-wrap:wrap; gap:.25rem .875rem; margin-top:.5rem; font:400 .75rem/1.4 var(--font-mono); }
+.d-meta a { color:var(--you); text-decoration-color:color-mix(in srgb, var(--you) 50%, transparent); }
+.d-meta a:hover { text-decoration-color:currentColor; }
+.d-meta .sep, .d-meta .d-date { color:var(--soft); }
+.d-meta .refs, .d-meta .rel { display:flex; flex-wrap:wrap; gap:.25rem .75rem; }
+.d-meta .rel a { font-weight:500; }
+.d-meta .rel a b { font-weight:600; }
+.d-e.flash { animation:dflash 1.8s ease-out; outline:.125rem solid var(--you); outline-offset:-.125rem; }
+@keyframes dflash { 0% { background:color-mix(in srgb, var(--you) 30%, transparent); } 100% { background:transparent; } }
+.d-e.muted.flash { animation-name:dflashm; }
+@keyframes dflashm { 0% { background:color-mix(in srgb, var(--you) 30%, var(--well)); } 100% { background:var(--well); } }
+.d-empty { margin:0; padding:1rem; color:var(--soft); }
+@media (prefers-reduced-motion: reduce) { .d-e.flash { animation:none; } }
+@media (max-width:50rem) {
+  #pane-dlog, #pane-docs { grid-template-columns:minmax(0,1fr); }
+  #xpane { padding:0; }
+  #dpane, #xpane { margin-top:-.0625rem; padding:.75rem; }
+  .d-tools { margin-left:0; flex:1 1 100%; }
+  .d-search { width:auto; flex:1 1 auto; }
+  .d-chain { padding:.75rem .625rem .25rem; }
+  .d-e { padding-left:2rem; padding-right:.25rem; }
+  .d-e::before { left:.5rem; } .d-e::after { left:.1875rem; }
+  .d-head .pill { margin-left:0; flex-basis:auto; }
+  .d-chain > header { flex-wrap:wrap; }
+}
+</style>
+</head>
+<body>
+<main>
+  {{template "topbar" false}}
+  {{if .Preview}}<div class="notice" role="status"><span>Preview of the moved system: read-only</span></div>{{end}}
+  <div id="banner"></div>
+  <div id="fresh" class="notice" role="status" hidden><span>New version available.</span><button type="button" id="reload">Reload</button></div>
+  <section id="pane-teams" hidden><div id="renewed" class="msgline" role="status" hidden></div><div id="teams-body"></div></section>
+  <section id="pane-dlog" hidden></section>
+  <section id="pane-docs" hidden></section>
+  <div id="dhome" hidden><div id="dtools" class="d-tools"><span id="drc" class="d-rc" role="status" hidden></span><div class="d-search" role="search"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><input type="search" id="dq" placeholder="+must  -not  &quot;exact phrase&quot;" aria-label="Search the decision log" autocomplete="off" spellcheck="false"><button type="button" class="d-x" id="dx" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div></div>
+  <section id="pane-chat" hidden>
+    <div id="side"><div id="chips" role="tablist" aria-orientation="vertical" aria-label="Agents"></div></div>
+    <div id="talk" role="tabpanel">
+    <div id="room"></div>
+    <div id="flash" class="msgline" role="status"></div>
+    <div id="replying" hidden><span></span><button type="button" class="quiet" id="unreply">Cancel</button></div>
+    <div id="quotes" hidden></div>
+    <div id="attached" hidden></div>
+    <div id="prneeds"></div>
+    <form id="compose"><button type="button" id="attachbtn" class="quiet" aria-label="Attach a file" title="Attach a file (or drop one here)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button><input type="file" id="filepick" multiple hidden><textarea id="text" rows="1" aria-label="Message"></textarea><button type="submit" class="primary">Send</button></form>
+    </div>
+    <aside id="jobs" aria-labelledby="jobs-title"><h2 id="jobs-title">Working now</h2><div id="bar"></div><section id="unfinished" tabindex="-1" aria-labelledby="unfinished-title"></section></aside>
+  </section>
+<div id="callbar"></div>
+<footer id="buildid" role="contentinfo" aria-label="Build of this page and of the server"></footer>
+</main>
+<script nonce="{{.Nonce}}">
+"use strict";
+{{template "post"}}
+{{template "dsearch"}}
+const $ = (id) => document.getElementById(id);
+const room = $("room");
+let chip = sessionStorage.getItem("chip") || "", limit = 100, source = null, replyTo = 0, quotes = [], stick = true, heard = 0;
+const drawn = new Map();
+const BUILD = {{.Build}};
+const icon = $("favicon").getAttribute("href");
+
+// While the Chat pane is shown in a visible tab the page tells the hub every 30 s, and at once when the pane or the tab becomes active;
+// the hub keeps Telegram silent for a while after it. Nothing else the page sends counts.
+let lastBeat = 0;
+function beat(now) {
+  if ($("pane-chat").hidden || document.visibilityState !== "visible") return;
+  if (!now && Date.now() - lastBeat < 25000) return;
+  lastBeat = Date.now();
+  fetch("/api/chat/active", { method: "POST", headers: { "X-GC": "1" }, credentials: "same-origin" }).catch(() => {});
+}
+setInterval(() => beat(false), 30000);
+document.addEventListener("visibilitychange", () => beat(true));
+window.addEventListener("focus", () => beat(true));
+function tab() {
+  const name = ["#chat", "#dlog", "#docs"].includes(location.hash) ? location.hash.slice(1) : "teams";
+  for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.hash === "#" + name);
+  $("pane-teams").hidden = name !== "teams";
+  $("pane-chat").hidden = name !== "chat";
+  $("pane-dlog").hidden = name !== "dlog";
+  $("pane-docs").hidden = name !== "docs";
+  barColumn();
+  if (name === "docs") xshow();
+  if (name === "chat" && stick) room.scrollTop = room.scrollHeight;
+  if (name === "chat") focusComposer();
+  beat(true);
+}
+// The cursor goes into the message box when a chat tab is chosen or the chat is shown. It never takes the focus from another field or an open
+// dialog, never runs while the chat is hidden, and stays away on touch screens, where focus raises the on-screen keyboard over the chat.
+// The caret goes to the end of what is already typed; the list is not scrolled.
+function focusComposer() {
+  const box = $("text"), at = document.activeElement;
+  if ($("pane-chat").hidden || want || matchMedia("(pointer: coarse), (hover: none)").matches) return;
+  if (document.querySelector("dialog[open], [aria-modal='true']")) return;
+  if (at && at !== box && at.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+  box.focus({ preventScroll: true });
+  box.setSelectionRange(box.value.length, box.value.length);
+}
+// The line after "Renew all agents" lives in this page only: it is written from the answer to the click, goes at a state later than 2 s after the click
+// or after ten seconds, and is never drawn by the server.
+let renewedTimer = 0, renewedAt = 0;
+function clearRenewed() { clearTimeout(renewedTimer); put($("renewed"), "hidden", true); put($("renewed"), "textContent", ""); }
+function showRenewed(names) {
+  clearRenewed();
+  if (!names.length) return;
+  $("renewed").textContent = "Renewing: " + names.join(", ") + ".";
+  $("renewed").hidden = false;
+  renewedAt = Date.now();
+  renewedTimer = setTimeout(clearRenewed, 10000);
+}
+function flash(text) { $("flash").textContent = text || ""; }
+
+// What a part says apart from its times: the server draws those too, and they change with every event. A part that differs
+// only in them is not drawn again, which would redraw the layout under the reader: the times in it are updated where they
+// stand, and the ticker keeps them true.
+const timeTag = /<time\b[^>]*>[^<]*/g;
+function set(id, html, before) {
+  const key = html.replace(timeTag, "<time>");
+  if (drawn.get(id) !== key) {
+    drawn.set(id, key);
+    if (before) before();
+    $(id).innerHTML = html;
+    return true;
+  }
+  const fresh = [...html.matchAll(/<time\b([^>]*)>/g)].map((m) => ({ ms: (/data-ms="(\d+)"/.exec(m[1]) || [])[1], until: (/data-until="(\d+)"/.exec(m[1]) || [])[1] }));
+  $(id).querySelectorAll("time").forEach((t, i) => {
+    const f = fresh[i];
+    if (!f) return;
+    if (f.ms && t.dataset.ms !== f.ms) t.dataset.ms = f.ms;
+    if (f.until && t.dataset.until !== f.until) t.dataset.until = f.until;
+  });
+  return false;
+}
+// put writes a property only when it differs: a write of the same value is still a change to the page.
+function put(el, name, value) { if (el[name] !== value) el[name] = value; }
+
+// While the owner reads back in the chat, the entry at the top of the view is remembered with its distance from the top of the
+// room. Whatever changes the heights above it (an image that loads, an entry drawn again, a new entry) is then put right by
+// moving the scroll to where that entry stood, so the text under the reader's eyes does not move.
+let anchor = null, focusTab = null, quiet = null;
+function mark() {
+  const top = room.getBoundingClientRect().top;
+  anchor = null;
+  for (const node of room.children) {
+    const box = node.getBoundingClientRect();
+    if (box.bottom > top + 1) { anchor = { key: node.dataset.k || "", node, off: box.top - top }; return; }
+  }
+}
+function hold() {
+  if (stick || !anchor) return;
+  const node = anchor.key ? room.querySelector(':scope > [data-k="' + CSS.escape(anchor.key) + '"]') : anchor.node;
+  if (!node || !node.isConnected) return;
+  const moved = node.getBoundingClientRect().top - room.getBoundingClientRect().top - anchor.off;
+  if (Math.abs(moved) >= 1) room.scrollTop += moved;
+}
+
+// An entry keeps its node while it is unchanged, so text being typed into a card stays, and the view does not jump.
+function chat(parts, more) {
+  const have = new Map([...room.querySelectorAll(":scope > [data-k]")].map((node) => [node.dataset.k, node]));
+  const focused = room.contains(document.activeElement) ? document.activeElement.id : "";
+  const top = room.scrollTop;
+  if (!stick) mark();
+  const wanted = parts.map((part) => {
+    const old = have.get(part.k);
+    if (old && old.source === part.h) return old;
+    const holder = document.createElement("template");
+    holder.innerHTML = part.h.trim();
+    const node = holder.content.firstElementChild;
+    node.dataset.k = part.k;
+    node.source = part.h;
+    if (old) for (const field of old.querySelectorAll("input")) {
+      const twin = node.querySelector("#" + field.id);
+      if (twin) twin.value = field.value;
+    }
+    return node;
+  });
+  if (more) {
+    let button = $("earlier");
+    if (!button) { button = document.createElement("button"); button.id = "earlier"; button.type = "button"; button.textContent = "Show earlier"; }
+    wanted.unshift(button);
+  }
+  if (!wanted.length) {
+    if (!quiet) { quiet = document.createElement("div"); quiet.className = "day"; quiet.textContent = "Quiet so far."; }
+    wanted.push(quiet);
+  }
+  const keep = new Set(wanted);
+  for (const node of [...room.children]) if (!keep.has(node)) node.remove();
+  wanted.forEach((node, i) => { if (room.children[i] !== node) room.insertBefore(node, room.children[i] || null); });
+  if (focused && document.activeElement.id !== focused) $(focused)?.focus({ preventScroll: true });
+  if (stick) room.scrollTop = room.scrollHeight;
+  else { room.scrollTop = top; hold(); }
+}
+
+const markWords = { blocked: "an agent is blocked and needs you", permission: "a permission or deploy card needs you", decision: "a decision needs you", pr: "a pull request needs you" };
+// The Chat link's corner mark: the classes say whether and in which colour, the label says it in words.
+function chatMark(kind) {
+  const a = document.querySelector('nav a[href="#chat"]');
+  if (!a) return;
+  a.classList.toggle("call", !!markWords[kind]);
+  for (const k in markWords) a.classList.toggle("call-" + k, k === kind);
+  if (markWords[kind]) { const w = "Chat, " + markWords[kind]; if (a.getAttribute("aria-label") !== w) a.setAttribute("aria-label", w); put(a, "title", w); }
+  else { a.removeAttribute("aria-label"); a.removeAttribute("title"); }
+}
+
+// The fins' width, so the bar sits in the chat column in every tab: #talk is measured with the chat pane drawn but unseen.
+function barColumn() {
+  const pane = $("pane-chat"), was = pane.hidden;
+  if (was) { pane.hidden = false; pane.style.visibility = "hidden"; }
+  const ml = $("talk").getBoundingClientRect().left - pane.getBoundingClientRect().left;
+  if (was) { pane.hidden = true; pane.style.visibility = ""; }
+  document.documentElement.style.setProperty("--cb-ml", (ml / parseFloat(getComputedStyle(document.documentElement).fontSize)) + "rem");
+}
+window.addEventListener("resize", barColumn);
+document.fonts?.ready.then(barColumn);
+new ResizeObserver(barColumn).observe($("side"));
+// Browser notices: one per new decision, blocked or deploy card, while the owner has them on in Settings.
+// The cards of the first update are marked seen, so a new tab does not replay them; seen ids are kept in localStorage.
+let noticed = false;
+function notices(cards) {
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem("gc.seen")) || []; } catch {}
+  const on = noticed && localStorage.getItem("gc.notify") === "1" && window.Notification && Notification.permission === "granted";
+  const fresh = cards.filter((c) => !seen.includes(c.key));
+  noticed = true;
+  if (!fresh.length) return;
+  localStorage.setItem("gc.seen", JSON.stringify(seen.concat(fresh.map((c) => c.key)).slice(-200)));
+  if (!on) return;
+  for (const c of fresh) {
+    const n = new Notification(c.kind[0].toUpperCase() + c.kind.slice(1) + " card waits", { body: c.title, tag: c.key });
+    n.onclick = () => { focus(); goto(c.key, c.chip); n.close(); };
+  }
+}
+function show(u) {
+  builds(u.build);
+  notices(u.cards || []);
+  set("banner", u.banner);
+  set("callbar", u.callbar);
+  const onTab = document.activeElement?.closest("#chips") ? document.activeElement.dataset.chip : undefined;
+  set("chips", u.chips);
+  barColumn();
+  if (onTab !== undefined && !document.activeElement?.closest("#chips")) $("chips").querySelector('[data-chip="' + CSS.escape(onTab) + '"]')?.focus(); // a redraw never drops the focus from the tab it was on
+  const label = "tab-" + (chip || "righthand");
+  if ($("talk").getAttribute("aria-labelledby") !== label) $("talk").setAttribute("aria-labelledby", label);
+  if (focusTab !== null) { // the tabs were drawn again after an arrow key: the focus goes back to the tab it was on
+    const tab = $("chips").querySelector('[data-chip="' + CSS.escape(focusTab) + '"]');
+    if (tab) { tab.focus(); focusTab = null; }
+  }
+  set("prneeds", u.prneeds);
+  set("unfinished", u.unfinished);
+  set("quota", u.quota);
+  ages();
+  if (Date.now() - renewedAt > 2000) clearRenewed(); // the click's own push, in the first 2 s, leaves it
+  set("teams-body", u.teams);
+  dlog(u.dlog);
+  docs(u.docs);
+  ages();
+  set("bar", u.bar);
+  chat(u.chat, u.more);
+  find();
+  put($("text"), "placeholder", u.place);
+  put($("prneed"), "hidden", !u.prneed);
+  put($("prneed"), "textContent", u.prneed + " need you");
+  put($("prneed"), "title", u.prneed + " pull request" + (u.prneed === 1 ? "" : "s") + " need you");
+  chatMark(u.top);
+  put(document, "title", (u.waiting ? "(" + u.waiting + ") " : "") + "Ground Control");
+  const mark = u.waiting ? icon.replace("%3C/svg%3E", "%3Ccircle cx='80' cy='20' r='17' fill='%232456d6' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E") : icon;
+  if ($("favicon").getAttribute("href") !== mark) $("favicon").setAttribute("href", mark);
+}
+
+// D.Log: the server draws every project's panel; the page shows the selected one, the filter and the search. All three are kept across a redraw.
+// The search field is drawn once in the page (#dtools) and moved into the header of the shown panel, so a redraw never holds the only copy of it.
+let dtab = sessionStorage.getItem("dtab") || "", dfilter = "all", dq = sessionStorage.getItem("dq") || "", dpar = dparse(dq);
+const dtools = $("dtools"), dqEl = $("dq"), dmarked = [];
+dqEl.value = dq;
+// dtext is what a query is tried on for one entry: built from the rendered entry once, kept on it until the part is drawn again.
+function dtext(e) {
+  if (e._h === undefined) {
+    const p = e.closest(".dp"), f = ["#" + e.id.slice(2), p.dataset.label, p.dataset.slug, e.closest(".d-chain").dataset.chain, e.dataset.s];
+    for (const el of e.querySelectorAll(".d-title, .d-dec, .d-why, .d-date, .refs a, .refs .sep")) {
+      f.push([...el.childNodes].filter((n) => n.nodeName !== "B").map((n) => n.textContent).join(""));
+      if (el.title) f.push(el.title);
+    }
+    e._h = dhay(f);
+  }
+  return e._h;
+}
+function dmark(el) {
+  let hit = false;
+  for (const n of [...el.childNodes]) {
+    if (n.nodeType !== 3) continue;
+    const spans = dranges(n.data, dpar);
+    if (!spans.length) continue;
+    const frag = document.createDocumentFragment();
+    let at = 0;
+    for (const [a, b] of spans) {
+      if (a > at) frag.append(n.data.slice(at, a));
+      const m = document.createElement("mark");
+      m.textContent = n.data.slice(a, b);
+      frag.append(m);
+      at = b;
+    }
+    if (at < n.data.length) frag.append(n.data.slice(at));
+    n.replaceWith(frag);
+    hit = true;
+  }
+  if (hit) dmarked.push(el);
+}
+function dunmark() {
+  for (const el of dmarked.splice(0)) {
+    for (const m of el.querySelectorAll("mark")) m.replaceWith(m.textContent);
+    el.normalize();
+  }
+}
+function dempty(p, none) {
+  const el = p.querySelector(".d-empty");
+  if (none && dactive(dpar)) {
+    const a = document.createElement("a");
+    a.href = "#"; a.dataset.clear = "1"; a.textContent = "Clear search";
+    el.textContent = "No decisions match " + dq.trim() + ".";
+    el.append(a);
+  } else el.textContent = "No decisions match this filter.";
+}
+// dplace puts the search field into the header of the panel that is shown, and gives it back the focus if it had it.
+function dplace() {
+  const bar = document.querySelector("#dpane .dp:not([hidden]) .d-bar");
+  if (!bar || dtools.parentNode === bar) return;
+  const had = document.activeElement === dqEl, a = dqEl.selectionStart, b = dqEl.selectionEnd;
+  bar.append(dtools);
+  if (had) { dqEl.focus({ preventScroll: true }); dqEl.setSelectionRange(a, b); }
+}
+function dlog(html) {
+  const f = document.activeElement;
+  const key = f && f.closest && f.closest("#pane-dlog") ? (f.id || (f.dataset.f ? "f:" + f.dataset.f : "")) : "";
+  const had = f === dqEl, a = dqEl.selectionStart, b = dqEl.selectionEnd, dir = dqEl.selectionDirection;
+  if (!set("pane-dlog", html, () => $("dhome").append(dtools))) return;
+  dshow();
+  if (had && document.activeElement !== dqEl) { dqEl.focus({ preventScroll: true }); dqEl.setSelectionRange(a, b, dir); }
+  if (key && document.activeElement !== f) {
+    (key.startsWith("f:") ? document.querySelector('.dp:not([hidden]) [data-f="' + key.slice(2) + '"]') : $(key))?.focus({ preventScroll: true });
+  }
+}
+function dshow() {
+  const tabs = [...document.querySelectorAll("#dchips [role=tab]")];
+  if (!tabs.length) return;
+  if (!tabs.some((t) => t.dataset.dtab === dtab)) dtab = (document.querySelector("#dpane .dp .d-chain")?.closest(".dp") || document.querySelector("#dpane .dp")).dataset.slug;
+  const active = dactive(dpar);
+  dunmark();
+  // What the query keeps, per project: the tab badges and the filter counts follow it.
+  const stat = {};
+  for (const p of document.querySelectorAll("#dpane .dp")) {
+    const st = { all: 0, changed: 0, merged: 0, total: 0 };
+    for (const e of p.querySelectorAll(".d-e")) {
+      const m = !active || dmatch(dtext(e), dpar);
+      e._m = m;
+      st.total++;
+      if (!m) continue;
+      st.all++;
+      if (e.dataset.s === "changed" || e.dataset.s === "merged") st[e.dataset.s]++;
+    }
+    stat[p.dataset.slug] = st;
+  }
+  for (const t of tabs) {
+    const on = t.dataset.dtab === dtab, st = stat[t.dataset.dtab], num = t.querySelector(".cnum");
+    t.classList.toggle("on", on);
+    t.setAttribute("aria-selected", on);
+    t.tabIndex = on ? 0 : -1;
+    if (num && st) {
+      num.dataset.n = num.dataset.n || num.textContent;
+      num.textContent = active ? st.all : num.dataset.n;
+      num.title = (active ? st.all + " of " + st.total : num.dataset.n) + " decisions";
+    }
+  }
+  for (const p of document.querySelectorAll("#dpane .dp")) {
+    const on = p.dataset.slug === dtab;
+    p.hidden = !on;
+    if (!on) continue;
+    const st = stat[p.dataset.slug];
+    for (const b of p.querySelectorAll(".d-f")) {
+      b.setAttribute("aria-pressed", b.dataset.f === dfilter);
+      const n = b.querySelector(".n");
+      n.dataset.n = n.dataset.n || n.textContent;
+      n.textContent = active ? st[b.dataset.f] : n.dataset.n;
+    }
+    let any = false;
+    for (const c of p.querySelectorAll(".d-chain")) {
+      const es = [...c.querySelectorAll(".d-e")];
+      let n = 0, first = null, last = null;
+      for (const e of es) {
+        const v = e._m && (dfilter === "all" || e.dataset.s === dfilter);
+        e.hidden = !v;
+        e.classList.remove("vfirst", "vlast");
+        if (v) { n++; first = first || e; last = e; if (active) for (const part of e.querySelectorAll(".d-title, .d-dec, .d-why")) dmark(part); }
+      }
+      if (first) { first.classList.add("vfirst"); last.classList.add("vlast"); }
+      c.hidden = !n;
+      any = any || n > 0;
+      c.querySelector(".d-count").textContent = n === es.length && !active ? n + " decision" + (n === 1 ? "" : "s") : n + " of " + es.length + " decisions";
+    }
+    if (p.querySelector(".d-chain")) {
+      p.querySelector(".d-empty").hidden = any;
+      if (!any) dempty(p, st.all === 0);
+    }
+    const rc = $("drc");
+    rc.hidden = !active;
+    rc.textContent = st.all + " of " + st.total;
+  }
+  $("dx").hidden = !dq;
+  dplace();
+}
+function dsetq(v) {
+  dq = v; dpar = dparse(v);
+  sessionStorage.setItem("dq", v);
+  if (dqEl.value !== v) dqEl.value = v;
+  dshow();
+}
+dqEl.addEventListener("input", () => dsetq(dqEl.value));
+dqEl.addEventListener("keydown", (event) => { if (event.key === "Escape" && dq) { event.preventDefault(); dsetq(""); } });
+$("dx").addEventListener("click", () => { dsetq(""); dqEl.focus(); });
+function dpick(slug) {
+  dtab = slug; dfilter = "all";
+  sessionStorage.setItem("dtab", dtab);
+  dshow();
+}
+// A link to another entry: opens its tab and filter when it is not shown, scrolls to it and flashes it. A search that hides it is cleared.
+function dgo(id) {
+  const el = $("e-" + id);
+  if (!el) return;
+  const slug = el.closest(".dp").dataset.slug;
+  if (slug !== dtab) dpick(slug);
+  if (el.hidden) { dfilter = "all"; if (dq && !el._m) dsetq(""); else dshow(); }
+  el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 1900);
+}
+$("pane-dlog").addEventListener("click", (event) => {
+  const el = event.target.closest("[data-go],[data-dtab],[data-f],[data-clear]");
+  if (!el) return;
+  if (el.dataset.go) { event.preventDefault(); dgo(el.dataset.go); }
+  else if (el.dataset.clear) { event.preventDefault(); dsetq(""); dqEl.focus(); }
+  else if (el.dataset.dtab) { dpick(el.dataset.dtab); el.focus(); }
+  else { dfilter = el.dataset.f; dshow(); }
+});
+// Arrow keys, Home and End move between the tabs of a list; pick opens the one reached.
+function chipKeys(event, list, pick) {
+  if (!event.target.matches("#" + list + " [role=tab]")) return;
+  const tabs = [...$(list).querySelectorAll('[role="tab"]')];
+  const at = tabs.indexOf(event.target);
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  let to = -1;
+  if (step) to = (at + step + tabs.length) % tabs.length;
+  else if (event.key === "Home") to = 0;
+  else if (event.key === "End") to = tabs.length - 1;
+  else return;
+  event.preventDefault();
+  pick(tabs[to]);
+  tabs[to].focus();
+}
+$("pane-dlog").addEventListener("keydown", (event) => chipKeys(event, "dchips", (t) => dpick(t.dataset.dtab)));
+
+// Docs: the server draws one tab and one frame per project with a site. The page shows the selected one and sets the frame's address once, when
+// the tab is first shown, so a redraw of the page never loads a frame again (the part is drawn again only when the list of projects changes).
+let xtab = sessionStorage.getItem("xtab") || "";
+function docs(html) {
+  const f = document.activeElement;
+  const key = f && f.closest && f.closest("#xchips") ? f.dataset.xtab : "";
+  if (!set("pane-docs", html)) return;
+  xshow();
+  if (key && document.activeElement !== f) document.querySelector('#xchips [data-xtab="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
+}
+function xshow() {
+  const tabs = [...document.querySelectorAll("#xchips [role=tab]")];
+  if (!tabs.length) return;
+  if (!tabs.some((t) => t.dataset.xtab === xtab)) xtab = tabs[0].dataset.xtab;
+  for (const t of tabs) {
+    const on = t.dataset.xtab === xtab;
+    t.classList.toggle("on", on);
+    t.setAttribute("aria-selected", on);
+    t.tabIndex = on ? 0 : -1;
+  }
+  for (const p of document.querySelectorAll("#xpane .xp")) {
+    const on = p.dataset.slug === xtab;
+    p.hidden = !on;
+    const fr = p.querySelector("iframe");
+    if (on && fr && !fr.getAttribute("src") && !$("pane-docs").hidden) fr.setAttribute("src", fr.dataset.src);
+  }
+}
+function xpick(slug) { xtab = slug; sessionStorage.setItem("xtab", slug); xshow(); }
+$("pane-docs").addEventListener("click", (event) => {
+  const el = event.target.closest("[data-xtab]");
+  if (el) { xpick(el.dataset.xtab); el.focus(); }
+});
+$("pane-docs").addEventListener("keydown", (event) => chipKeys(event, "xchips", (t) => xpick(t.dataset.xtab)));
+
+// The stream: the server speaks at least every 2 s (an update, or an alive). Heard is when the stream last did; got is when
+// the page last had the state from either way. A stream silent for 7 s is dropped and opened again; while it is down or silent
+// for more than 4 s, the state is asked for over plain requests every 3 s, so nothing shown is older than a few seconds.
+// Only when neither way has brought anything for 7 s is the page marked as not to be trusted.
+const SILENT = 7000, POLL = 3000, ASKED = 3000;
+let got = Date.now(), opened = 0, polled = 0, asking = false;
+function query() { return new URLSearchParams({ chip, limit, tz: new Date().getTimezoneOffset() }); }
+function connect() {
+  source?.close();
+  opened = heard = Date.now();
+  const mine = source = new EventSource("/events?" + query());
+  mine.addEventListener("update", (event) => { if (mine === source) { alive(); show(JSON.parse(event.data)); } });
+  mine.addEventListener("alive", (event) => { if (mine === source) { alive(); try { builds(JSON.parse(event.data).build); } catch {} } });
+  mine.onerror = async () => {
+    if (mine !== source) return;
+    // A closed stream with the service there means the session ended.
+    const res = await fetch("/api/session").catch(() => null);
+    if (res && res.status === 401) location.href = "/login";
+    else if (mine === source && mine.readyState === EventSource.CLOSED) setTimeout(() => { if (mine === source) connect(); }, 1000);
+    polled = 0; // the stream broke: the state is asked for at once, not when the browser tries again
+    check();
+  };
+}
+function alive() { heard = got = Date.now(); trust(); }
+function trust() { put($("warn"), "textContent", ""); if (!$("pulse").classList.contains("fresh")) $("pulse").classList.add("fresh"); }
+function stale() { if ($("pulse").classList.contains("fresh")) $("pulse").classList.remove("fresh"); put($("warn"), "textContent", "Not connected: do not trust what is below"); }
+// ask takes the state once over a plain request and shows it the way a pushed one is shown.
+async function ask() {
+  if (asking) return;
+  asking = true;
+  polled = Date.now();
+  const wanted = chip, stop = new AbortController(), timer = setTimeout(() => stop.abort(), 3000);
+  try {
+    const res = await fetch("/events?" + new URLSearchParams({ once: 1, chip, limit, tz: new Date().getTimezoneOffset() }), { signal: stop.signal, credentials: "same-origin" });
+    if (res.status === 401) { location.href = "/login"; return; }
+    if (res.ok) { const u = await res.json(); if (wanted === chip) { got = Date.now(); show(u); trust(); } }
+  } catch {} finally { clearTimeout(timer); asking = false; }
+}
+// check is the page's own look at the stream: it runs every second, and at once when the tab is shown again.
+function check() {
+  const now = Date.now();
+  if (!source || source.readyState === EventSource.CLOSED || now - heard > SILENT) {
+    if (!source || now - opened > SILENT || source.readyState === EventSource.CLOSED) connect();
+  }
+  const down = source.readyState !== EventSource.OPEN || now - heard > ASKED;
+  if (down && now - polled >= POLL) ask();
+  if (now - got > SILENT) stale();
+}
+setInterval(check, 1000);
+
+// A hub of another build than the page's own: the page reloads at once, even while the owner types, so old styles and old scripts never
+// meet new markup. What is typed and quoted is kept in sessionStorage across the reload. The reload happens once per build: a page that
+// has been reloaded for a build and still sees another one (a cache that serves old pages) does not loop; its footer turns to the warning
+// colour and shows both ids, and the bar stays.
+let newBuild = "", served = BUILD;
+const short = (id) => (id || "?").slice(0, 7);
+function foot() {
+  const same = served === BUILD, f = $("buildid");
+  const text = "build " + short(BUILD) + " \u00b7 server " + short(served);
+  if (f.textContent !== text) f.textContent = text;
+  f.classList.toggle("differ", !same);
+  const tip = same ? "" : "This page is not of the build the server runs";
+  if (f.title !== tip) f.title = tip;
+}
+function builds(id) {
+  if (!id) return;
+  served = id; foot();
+  if (id !== BUILD) { newBuild = id; renew(); }
+}
+function renew() {
+  if (!newBuild) return;
+  if (sessionStorage.getItem("reloaded") !== newBuild) { refresh(); return; }
+  put($("fresh"), "hidden", false);
+}
+function refresh() {
+  drafts.set(chip, { text: $("text").value, quotes });
+  try {
+    sessionStorage.setItem("keep", JSON.stringify({ drafts: [...drafts] }));
+    if (newBuild) sessionStorage.setItem("reloaded", newBuild);
+  } catch {}
+  location.reload();
+}
+// A page that comes back from the back/forward cache is the page of before: it reloads, whatever has changed since.
+addEventListener("pageshow", (event) => { if (event.persisted) refresh(); });
+foot();
+$("reload").addEventListener("click", refresh);
+setInterval(renew, 1000);
+function restore() {
+  let keep;
+  try { keep = JSON.parse(sessionStorage.getItem("keep") || "null"); } catch {}
+  sessionStorage.removeItem("keep");
+  if (!keep) return;
+  for (const [k, v] of keep.drafts) drafts.set(k, v);
+  const draft = drafts.get(chip);
+  if (draft) { $("text").value = draft.text; quotes = draft.quotes; drawQuotes(); grow(); }
+}
+// A hidden tab's timers run about once a minute; when it is shown again, or the network is back, it looks at once.
+function wake() {
+  if (document.visibilityState === "hidden") return;
+  if (Date.now() - heard > ASKED) heard = Math.min(heard, Date.now() - SILENT - 1);
+  check();
+  ask();
+}
+document.addEventListener("visibilitychange", wake);
+window.addEventListener("focus", wake);
+window.addEventListener("online", wake);
+
+// ages writes how long ago each event was; the page is pushed only when something changes.
+function ages() {
+  for (const t of document.querySelectorAll("time[data-ms]")) {
+    if (!(Number(t.dataset.ms) > 0)) continue;
+    const s = Math.max(0, Math.round((Date.now() - Number(t.dataset.ms)) / 1000));
+    const text = s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h";
+    if (t.textContent !== text) t.textContent = text;
+  }
+  for (const t of document.querySelectorAll("time[data-until]:not(.cd)")) {
+    const text = untilText(Number(t.dataset.until));
+    if (t.textContent !== text) t.textContent = text;
+  }
+  for (const row of document.querySelectorAll(".q[data-lim]")) limitRow(row);
+  for (const a of document.querySelectorAll(".acct[data-at]")) a.classList.toggle("stale", Date.now() - Number(a.dataset.at) > {{.QuotaStaleMs}});
+}
+// countdownText is how long until a time as the limit row shows it, never negative: hours and minutes from an hour on, then
+// minutes and seconds, then seconds. It gives the text of countdownText in quota.go.
+function countdownText(ms) {
+  const s = Math.ceil((ms - Date.now()) / 1000);
+  if (s <= 0) return "0 s";
+  if (s < 60) return s + " s";
+  if (s < 3600) return Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s";
+  if (s < 86400) { const m = Math.ceil(s / 60); return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min"; }
+  return untilText(ms);
+}
+// limitRow keeps the 5 h row of a limit true from the absolute reset time alone: the countdown, "Limit reached" or "Limit reset",
+// the clock time in the viewer's locale as the quota button's title and in its tip, and the button's full status for a reader.
+function limitRow(row) {
+  const cd = row.querySelector("time.cd"), btn = row.closest(".acct");
+  if (!cd || !btn) return;
+  const at = Number(cd.dataset.until), lim = at > Date.now();
+  row.classList.toggle("lim", lim);
+  row.classList.toggle("rst", !lim);
+  const count = countdownText(at);
+  if (cd.textContent !== count) cd.textContent = count;
+  const d = new Date(at);
+  const clock = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ", " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+  const title = lim ? "Resets at " + clock + " (your time)" : "Reset at " + clock + " (your time)";
+  const label = (btn.dataset.name || "Claude") + ": " + (lim ? "5 h limit reached, resets in " + count + "; " : "5 h limit reset; ") + (btn.dataset.rest || "");
+  if (btn.title !== title) btn.title = title;
+  if (btn.getAttribute("aria-label") !== label) btn.setAttribute("aria-label", label);
+  const tip = btn.parentElement.querySelector(".tip");
+  if (tip && tip.classList.contains("tip") && tip.textContent !== title) tip.textContent = title;
+}
+// The tip of the quota button opens on a click or a tap (a title does not on a touch screen) and closes on Escape or a click elsewhere.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest && e.target.closest("button.acct");
+  for (const tip of document.querySelectorAll(".quota .tip")) tip.hidden = !(btn && btn.parentElement === tip.parentElement && tip.hidden);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const tip of document.querySelectorAll(".quota .tip")) tip.hidden = true; });
+
+// untilText is how long until a time, as the server first wrote it: minutes, then hours and minutes, then the day.
+function untilText(ms) {
+  const m = Math.ceil((ms - Date.now()) / 60000);
+  if (m <= 0) return "now";
+  if (m < 60) return m + " min";
+  if (m < 1440) return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min";
+  return new Date(ms).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", "");
+}
+
+setInterval(ages, 1000);
+
+// goto opens the chat an unanswered card is in and scrolls to it.
+let want = "";
+function goto(key, slug) {
+  want = key;
+  location.hash = "#chat";
+  if (slug !== chip) pick(slug); else find();
+}
+function find() {
+  const card = want && room.querySelector('[data-k="' + want + '"]');
+  if (!card) return;
+  want = "";
+  stick = false;
+  card.scrollIntoView({ block: "center" });
+  card.classList.add("hit");
+  card.querySelector("input")?.focus({ preventScroll: true });
+  setTimeout(() => card.classList.remove("hit"), 2500);
+}
+
+// What is typed and quoted waits per tab: choosing another tab keeps it, and only sending from a tab clears that tab's.
+const drafts = new Map();
+function pick(slug, keepFocus) {
+  drafts.set(chip, { text: $("text").value, quotes });
+  chip = slug === "righthand" ? "" : slug;
+  sessionStorage.setItem("chip", chip);
+  limit = 100; stick = true;
+  reply(0);
+  const draft = drafts.get(chip) || { text: "", quotes: [] };
+  $("text").value = draft.text;
+  quotes = draft.quotes;
+  drawQuotes();
+  grow();
+  connect();
+  if (!keepFocus) focusComposer();
+}
+function reply(id, who) {
+  replyTo = id;
+  $("replying").hidden = !id;
+  if (id) $("replying").firstElementChild.textContent = "Replying to " + who;
+}
+
+// A quote card holds a message: who wrote it, its number, its time and its text (cut at 600 characters).
+const QUOTE_MAX = 600;
+function quoteIt(button) {
+  const bubble = button.closest(".bubble"), text = (bubble.querySelector(".text")?.innerText || "").trim();
+  quotes.push({
+    who: button.dataset.who, id: button.dataset.quote, time: bubble.querySelector(".meta").lastElementChild.textContent.trim(),
+    text: text.length > QUOTE_MAX ? text.slice(0, QUOTE_MAX).trimEnd() + "…" : text,
+  });
+  drawQuotes();
+}
+function drawQuotes() {
+  const box = $("quotes");
+  box.hidden = !quotes.length;
+  box.replaceChildren(...quotes.map((q) => {
+    const card = document.createElement("div"), body = document.createElement("div"), head = document.createElement("div"), text = document.createElement("div");
+    card.className = "qcard"; body.className = "qbody"; head.className = "qhead"; text.className = "qtext";
+    const who = document.createElement("b");
+    who.textContent = q.who;
+    head.append(who, " · #" + q.id + " · " + q.time);
+    text.textContent = q.text;
+    body.append(head, text);
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "qx quiet";
+    x.setAttribute("aria-label", "Remove the quote of #" + q.id);
+    x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    x.onclick = () => { quotes = quotes.filter((other) => other !== q); drawQuotes(); $("text").focus(); };
+    card.append(body, x);
+    return card;
+  }));
+}
+// The quotes go in front of the typed text, as markdown quotes; a blank line keeps one quote from running into the next.
+function withQuotes(list, typed) {
+  const blocks = list.map((q) => "> **" + q.who + " · #" + q.id + " · " + q.time + "**\n" + q.text.split("\n").map((l) => (l.trim() ? "> " + l : ">")).join("\n"));
+  return [...blocks, typed].filter(Boolean).join("\n\n");
+}
+
+let posting = 0;
+async function act(url, body) {
+  posting++;
+  const done = await post(url, body).finally(() => posting--);
+  flash(done.error);
+  if (url === "/api/agents/renew" && !done.error) showRenewed(done.renewed || []);
+  return !done.error;
+}
+
+// Arrow keys move between the tabs and select the one they land on; Home and End go to the first and the last. The focus stays on the tab
+// so the arrows keep working; Tab leaves the tab list for the message box (Enter and Space are a click on the tab, which does the same).
+$("chips").addEventListener("keydown", (event) => {
+  if (event.key === "Tab" && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.target.closest('[role="tab"]')) {
+    if ($("pane-chat").hidden || matchMedia("(pointer: coarse), (hover: none)").matches) return;
+    event.preventDefault();
+    focusComposer();
+    return;
+  }
+  const tabs = [...$("chips").querySelectorAll('[role="tab"]')];
+  const at = tabs.indexOf(document.activeElement);
+  if (at < 0) return;
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  let to = -1;
+  if (step) to = (at + step + tabs.length) % tabs.length;
+  else if (event.key === "Home") to = 0;
+  else if (event.key === "End") to = tabs.length - 1;
+  else return;
+  event.preventDefault();
+  focusTab = tabs[to].dataset.chip;
+  tabs[to].focus();
+  pick(focusTab, true);
+});
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("#prneed")) return;
+  const row = document.querySelector("#pane-teams .prr.attn");
+  if (!row) return;
+  row.scrollIntoView({ block: "center" });
+  row.classList.add("hit");
+  setTimeout(() => row.classList.remove("hit"), 2500);
+});
+
+// A group of squares under an answer opens the chat of the agent whose responses they are.
+document.addEventListener("click", (event) => {
+  const a = event.target.closest("a.agrp");
+  if (!a) return;
+  event.preventDefault();
+  pick(a.dataset.agent); location.hash = "#chat";
+});
+
+document.addEventListener("click", (event) => {
+  const a = event.target.closest("a.cb-main, a.prl[data-need]");
+  if (!a) return;
+  event.preventDefault();
+  goto(a.dataset.need, a.dataset.chip);
+});
+
+document.addEventListener("click", async (event) => {
+  const el = event.target.closest("button");
+  if (!el) return;
+  if (el.dataset.href) open(el.dataset.href, "_blank", "noopener");
+  else if (el.dataset.need) goto(el.dataset.need, el.dataset.chip);
+  else if (el.dataset.chip !== undefined) pick(el.dataset.chip);
+  else if (el.dataset.chat !== undefined) { pick(el.dataset.chat); location.hash = "#chat"; }
+  else if (el.dataset.reply) { reply(el.dataset.reply, el.dataset.who); $("text").focus(); }
+  else if (el.id === "earlier") { stick = false; limit += 200; connect(); }
+  else if (el.dataset.quote) { quoteIt(el); $("text").focus(); }
+  else if (el.id === "unreply") reply(0);
+  else if (el.dataset.post) {
+    const body = el.hasAttribute("data-fields") ? values(el.closest("form")) : {};
+    if (el.dataset.answer !== undefined) body.answer = el.dataset.answer;
+    if (el.dataset.allow) body.allow = el.dataset.allow;
+    if (el.dataset.always) body.always = el.dataset.always;
+    el.disabled = true;
+    if (!await act(el.dataset.post, body)) el.disabled = false;
+    else if (el.hasAttribute("data-fields")) el.closest("form").reset();
+  }
+});
+room.addEventListener("submit", (event) => {
+  event.preventDefault();
+  act(event.target.dataset.post, values(event.target));
+});
+room.addEventListener("scroll", () => {
+  if (!room.clientHeight) return;
+  stick = room.scrollHeight - room.scrollTop - room.clientHeight < 40;
+  if (!stick) mark();
+});
+new ResizeObserver(() => { if (stick) room.scrollTop = room.scrollHeight; }).observe(room);
+// The column line of the agents sticks right under the page header, whatever height the header has at this width.
+new ResizeObserver(() => document.documentElement.style.setProperty("--toph", $("top").getBoundingClientRect().height / parseFloat(getComputedStyle(document.documentElement).fontSize) + "rem")).observe($("top"));
+
+let sending = false;
+$("compose").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const typed = $("text").value, sent = [...quotes], sentChip = chip;
+  const text = withQuotes(sent, typed);
+  // A file that failed to upload is left out: the message can still be sent without it.
+  const files = pending.filter((p) => !p.art).map((p) => p.id);
+  const attach = pending.filter((p) => p.art && p.state === "ok").map((p) => p.aid);
+  if ((!text.trim() && !files.length && !attach.length) || sending) return;
+  if (pending.some((p) => (p.art ? p.state === "up" : !p.id))) { flash("Still uploading: send in a moment."); return; }
+  sending = true;
+  stick = true;
+  if (await act("/api/send", { chip, text, reply_to: String(replyTo), files, attach })) {
+    pending = pending.filter((p) => !p.art && !files.includes(p.id));
+    attached();
+    if (chip !== sentChip) drafts.delete(sentChip);
+    else {
+      if ($("text").value === typed) $("text").value = "";
+      quotes = quotes.filter((q) => !sent.includes(q));
+      drawQuotes();
+      grow();
+      reply(0);
+    }
+  }
+  sending = false;
+});
+$("text").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); $("compose").requestSubmit(); }
+});
+// The box grows with what is typed. Its height is measured on a hidden copy: shrinking the box itself to measure it makes the message list
+// taller for a moment, the browser then moves its scroll position, and the list has jumped when the box is tall again.
+const ghost = document.createElement("textarea");
+ghost.setAttribute("aria-hidden", "true"); ghost.tabIndex = -1; ghost.readOnly = true;
+ghost.style.cssText = "position:absolute; visibility:hidden; pointer-events:none; left:-100vw; top:0; height:0; min-height:0; max-height:none; overflow:hidden";
+$("compose").append(ghost);
+function grow() {
+  const t = $("text"), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), cs = getComputedStyle(t);
+  for (const p of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "paddingLeft", "paddingRight", "borderWidth", "boxSizing", "whiteSpace", "overflowWrap", "wordBreak", "tabSize"]) ghost.style[p] = cs[p];
+  ghost.style.paddingBlock = ".375rem";
+  ghost.style.width = t.getBoundingClientRect().width / rem + "rem";
+  ghost.value = t.value;
+  const need = (ghost.scrollHeight + 2) / rem;
+  t.classList.toggle("multi", need > 2.75);
+  t.style.height = Math.max(2.75, need) + "rem";
+}
+$("text").addEventListener("input", grow);
+// What was pasted and waits to be sent.
+let pending = [];
+function attached() {
+  $("attached").hidden = !pending.length;
+  $("attached").replaceChildren(...pending.map((p) => {
+    const item = document.createElement("div");
+    item.className = "pending";
+    if (p.art) return artChip(item, p);
+    if (p.image) { const img = document.createElement("img"); img.src = "/files/" + p.id; img.alt = ""; item.append(img); }
+    const name = document.createElement("span");
+    name.textContent = p.name + (p.id ? "" : " · uploading…");
+    const drop = document.createElement("button");
+    drop.type = "button"; drop.className = "quiet"; drop.textContent = "✕";
+    drop.setAttribute("aria-label", "Remove " + p.name);
+    drop.onclick = () => { pending = pending.filter((other) => other !== p); attached(); };
+    item.append(name, drop);
+    return item;
+  }));
+}
+// Files for the artifact store: the attach button and a drop on the chat. Each is a chip that is uploading, kept, or failed.
+const MAX_ATTACH = 25 * 1048576, MAX_ATTACHED = 5;
+function weight(n) { return n < 1024 ? n + " B" : n < 1048576 ? Math.floor(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+function artChip(item, p) {
+  item.classList.add("art", p.state);
+  const name = document.createElement("span");
+  name.className = "aname";
+  name.textContent = p.name + " · " + weight(p.size);
+  item.append(name);
+  const note = document.createElement("span");
+  note.className = "anote";
+  if (p.state === "up") {
+    const bar = document.createElement("span");
+    bar.className = "bar"; bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-valuenow", String(p.pct));
+    const fill = document.createElement("i");
+    fill.style.width = p.pct + "%";
+    bar.append(fill);
+    note.textContent = "uploading " + p.pct + "%";
+    item.append(bar, note);
+  } else if (p.state === "err") {
+    note.textContent = p.error;
+    item.append(note);
+    if (p.file && p.retry) {
+      const again = document.createElement("button");
+      again.type = "button"; again.className = "retry"; again.textContent = "Retry";
+      again.onclick = () => upload(p);
+      item.append(again);
+    }
+  }
+  const drop = document.createElement("button");
+  drop.type = "button"; drop.className = "quiet"; drop.textContent = "✕";
+  drop.setAttribute("aria-label", "Remove " + p.name);
+  drop.onclick = () => { if (p.xhr) p.xhr.abort(); pending = pending.filter((other) => other !== p); attached(); };
+  item.append(drop);
+  return item;
+}
+function upload(p) {
+  p.state = "up"; p.pct = 0; p.error = ""; p.retry = true;
+  attached();
+  const xhr = new XMLHttpRequest();
+  p.xhr = xhr;
+  xhr.open("POST", "/api/attach?chip=" + encodeURIComponent(chip) + "&name=" + encodeURIComponent(p.name));
+  xhr.setRequestHeader("X-GC", "1");
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.upload.onprogress = (e) => { if (e.lengthComputable) { p.pct = Math.min(99, Math.floor(e.loaded * 100 / e.total)); attached(); } };
+  const fail = (words) => { p.state = "err"; p.error = words; attached(); };
+  xhr.onerror = () => fail("could not be uploaded");
+  xhr.onload = () => {
+    let done = {};
+    try { done = JSON.parse(xhr.responseText); } catch (_) {}
+    if (xhr.status === 200 && done.id) { p.state = "ok"; p.aid = done.id; attached(); }
+    else fail(done.error || "could not be uploaded");
+  };
+  xhr.send(p.file);
+}
+function attachFiles(list) {
+  for (const file of list) {
+    const p = { art: true, name: file.name || "file", size: file.size, file, state: "err", pct: 0, error: "", retry: false };
+    pending.push(p);
+    if (!file.size) p.error = "is empty";
+    else if (file.size > MAX_ATTACH) p.error = "is over 25 MB";
+    else if (pending.filter((o) => o.art && o.state !== "err").length > MAX_ATTACHED) p.error = "is more than 5 files for one message";
+    else { upload(p); continue; }
+    attached();
+  }
+}
+$("attachbtn").addEventListener("click", () => $("filepick").click());
+$("filepick").addEventListener("change", () => { attachFiles([...$("filepick").files]); $("filepick").value = ""; });
+// A drop anywhere on the chat panel attaches; the panel is outlined while a file is over it.
+{
+  const talk = $("talk");
+  let depth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+  talk.addEventListener("dragenter", (e) => { if (hasFiles(e)) { e.preventDefault(); depth++; talk.classList.add("dropping"); } });
+  talk.addEventListener("dragover", (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+  talk.addEventListener("dragleave", (e) => { if (hasFiles(e) && --depth <= 0) { depth = 0; talk.classList.remove("dropping"); } });
+  talk.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; talk.classList.remove("dropping");
+    attachFiles([...e.dataTransfer.files]);
+  });
+}
+async function attach(file) {
+  const entry = { name: file.name || "file" };
+  pending.push(entry);
+  attached();
+  const res = await fetch("/api/files?name=" + encodeURIComponent(entry.name),
+    { method: "POST", headers: { "X-GC": "1", "Content-Type": file.type || "application/octet-stream" }, body: file }).catch(() => null);
+  const done = res ? await res.json().catch(() => ({})) : {};
+  if (res && res.ok) Object.assign(entry, done);
+  else {
+    pending = pending.filter((other) => other !== entry);
+    flash(entry.name + ": " + (done.error || "could not be uploaded"));
+  }
+  attached();
+}
+$("text").addEventListener("paste", (event) => {
+  const data = event.clipboardData;
+  const files = [...data.files];
+  if (!files.length) return;
+  // Office programs put a picture of the copied text beside the text: then the text is what is meant.
+  const text = data.getData("text/plain").trim();
+  if (text && files.every((f) => f.type.startsWith("image/")) && !files.some((f) => text.includes(f.name))) return;
+  event.preventDefault();
+  flash("");
+  files.forEach(attach);
+});
+room.addEventListener("load", () => { if (stick) room.scrollTop = room.scrollHeight; else hold(); }, true);
+restore();
+addEventListener("hashchange", tab);
+tab();
+connect();
+</script>
+</body>
+</html>{{end}}

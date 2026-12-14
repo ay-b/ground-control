@@ -1,0 +1,12 @@
+{{- /* The title (numbered inside a multi-part document), the meta row and, on a narrow screen, the contents folded under them. */ -}}
+{{- $set := partial "docs/set" . -}}
+<h1 id="title">
+  {{- if and $set (ne . $set) }}<span class="n">{{ partial "docs/num" (dict "Page" . "Set" $set) }}</span> {{ end -}}
+  {{- if .IsHome }}Overview{{ else }}{{ partial "docs/title" . }}{{ end -}}
+</h1>
+{{- if and (not .IsHome) (or .IsPage .Content) }}
+<div class="meta"><span>Updated <time datetime="{{ .Lastmod.Format "2006-01-02" }}">{{ .Lastmod.Format "2006-01-02" }}</time></span><span class="tag">Stored permanently</span></div>
+{{- end }}
+{{- if partial "docs/toc-show" . }}
+{{ partial "docs/toc-nav" (dict "Page" . "Inline" true) }}
+{{- end }}

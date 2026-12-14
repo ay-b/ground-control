@@ -1,0 +1,169 @@
+{{define "banner"}}{{range .}}<div class="notice" role="alert"><span>{{.Text}}</span>{{if .Setting}}<a href="/settings#general">Open Settings</a>{{else}}<button type="button" data-chat="{{.Agent}}">Open chat</button>{{end}}</div>{{end}}{{end}}
+
+{{define "online"}}{{if .}}{{if deref .}}<span class="dot on-line" title="online"></span>{{else}}<span class="dot off-line" title="offline"></span>{{end}}{{end}}{{end}}
+
+{{define "callbar"}}{{if .}}<div class="callbar{{if eq .Sev "blocked"}} blocked{{end}}" role="status"><span class="cb-count">{{.Count}} waiting</span>{{if .Blocked}}<span class="cb-sev">{{.Blocked}} blocked</span>{{end}}<a class="cb-main" href="#chat" data-need="{{.Key}}" data-chip="{{.Chip}}"><b>{{.Who}}</b><span class="t">{{.Kind}}: {{.Title}}</span><time data-ms="{{.Ms}}">{{ago .Ms}}</time></a>{{if .NextWho}}<span class="cb-next">next: {{.NextWho}}, {{.NextTitle}}, <time data-ms="{{.NextMs}}">{{ago .NextMs}}</time></span>{{end}}<button type="button" class="cb-open" data-need="{{.Key}}" data-chip="{{.Chip}}">Open<span aria-hidden="true"> &rsaquo;</span></button></div>{{end}}{{end}}
+
+{{define "hung"}}<span class="dot hung" role="img" aria-label="{{.Label}} is not responding" title="{{.HungWhy}}"><svg viewBox="0 0 9 9" aria-hidden="true"><path d="M2.5 2.5l4 4M6.5 2.5l-4 4"/></svg></span>{{end}}
+{{define "crown"}}<svg class="crown" viewBox="0 0 10 7" aria-hidden="true"><path d="M0 7V1.6L2.6 4 5 0l2.4 4L10 1.6V7z"/></svg>{{end}}
+{{define "chips"}}{{range .}}<button type="button" role="tab" id="tab-{{if .Slug}}{{.Slug}}{{else}}righthand{{end}}" aria-selected="{{if .On}}true{{else}}false{{end}}" tabindex="{{if .On}}0{{else}}-1{{end}}" class="chip{{if .On}} on{{end}}{{if .RH}} rh{{end}}" title="{{.Full}}{{if .SubTip}} · {{.SubTip}}{{end}}"{{if .SubTip}} aria-label="{{.Full}}, {{.SubTip}}"{{end}} data-chip="{{.Slug}}">{{if .Hung}}{{template "hung" .}}{{else if .Busy}}<span class="dot ring" title="working"></span>{{else}}{{template "online" .Online}}{{end}}<span class="cname">{{if .RH}}{{template "crown"}}{{end}}{{.Label}}</span>{{if .Calls}}<span class="calls" role="img" aria-label="{{.Tip}}" title="{{.Tip}}">{{range .Calls}}<i class="k-{{.}}"></i>{{end}}</span>{{end}}{{if .SubTip}}<span class="sq" aria-hidden="true">{{range .Dots}}<i{{if .}} class="{{.}}"{{end}}></i>{{end}}{{if .Dash}}<i class="d {{.Dash}}"></i>{{end}}</span>{{end}}</button>{{end}}{{end}}
+
+{{define "renewbar"}}{{if .Show}}<div class="agentsbar"><button type="button" data-post="/api/agents/renew">Renew all agents</button>{{if .Queued}}<span class="small">Waits until it is idle: {{.Queued}}.</span>{{else}}<span class="soft small">Recreates idle agents on the current image and settings. A working agent is renewed once it is idle.</span>{{end}}</div>{{end}}{{end}}
+
+{{define "teams"}}
+{{if .}}<div class="agents">
+<div class="arow ahead"><span>Agent</span><span>Doing now</span><span>Plan</span><span>CI</span><span>Pull requests</span></div>
+{{range .}}<div class="card arow{{if eq .State "working"}} working{{end}}{{if .Stuck}} stuck{{end}}">
+  <div class="acell">
+    <div class="who">{{if .Hung}}{{template "hung" .}}{{else if .Stuck}}<span class="dot hung" role="img" aria-label="{{.Label}} is stuck"><svg viewBox="0 0 9 9" aria-hidden="true"><path d="M2.5 2.5l4 4M6.5 2.5l-4 4"/></svg></span>{{else}}<span class="dot {{if eq .State "working"}}working pulsing{{else if eq .State "offline"}}off-line{{else}}idle{{end}}"></span>{{end}}
+      <button type="button" class="teamname" data-chat="{{.Slug}}">{{.Label}}</button>{{if .Hung}}<span class="hungwhy small">{{.HungWhy}}</span>{{end}}</div>
+    <div class="ind"><div class="stline"><span class="pill {{if .Stuck}}stuck{{else}}{{.State}}{{end}}">{{if .Stuck}}<svg class="ico" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l4 4M6.5 2.5l-4 4"/></svg>{{.StuckText}}{{else}}{{.StateText}}{{end}}</span><button type="button" class="end" data-chat="{{.Slug}}">Message</button></div>
+    {{if or .Queued .RenewQueued .Prereq}}<div class="pills">{{if .Queued}}<span class="pill waiting" title="Written to it, not taken up yet">{{.Queued}} queued</span>{{end}}{{if .RenewQueued}}<span class="pill waiting" title="You asked for it to be renewed. It is renewed once it is idle.">renew queued</span>{{end}}{{if eq .Prereq "installing"}}<span class="pill waiting" title="Installing what the project's tools/install-tooling.sh lists. Messages wait until it is done.">prerequisites installing</span>{{else if eq .Prereq "failed"}}<span class="pill error" title="tools/install-tooling.sh could not install every tool">prerequisites failed</span>{{end}}</div>{{end}}
+    {{if .Stuck}}<div class="why" role="status"><svg class="ico" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l4 4M6.5 2.5l-4 4"/></svg><span>No event, process or push for {{.StuckMin}} min</span></div>{{end}}
+    {{if or .Subs .Procnames}}<ul class="subs" aria-label="Helpers and processes running">{{range .Subs}}<li><span class="dot {{if eq .Status "working"}}working pulsing{{else if eq .Status "waiting"}}waiting{{else if eq .Status "stuck"}}stuck{{else}}ring{{end}}" aria-hidden="true"></span><span class="stext">helper: {{.Text}}<span class="sr"> — {{if eq .Status "waiting"}}waiting for permission{{else if eq .Status "stuck"}}silent{{else}}{{.Status}}{{end}}</span></span>{{if and (eq .Status "stuck") .UpdatedMs}}silent <time data-ms="{{.UpdatedMs}}">{{ago .UpdatedMs}}</time>{{else if .StartedMs}}<time data-ms="{{.StartedMs}}">{{ago .StartedMs}}</time>{{end}}</li>{{end}}{{range .Procnames}}<li><span class="proc" aria-hidden="true"></span><span class="stext">process: {{.}}</span></li>{{end}}</ul>{{end}}
+    <dl class="ifacts"><dt>helpers</dt><dd{{if .HelpersZero}} class="zero"{{end}}>{{.Helpers}}</dd><dt>processes</dt><dd{{if .ProcsZero}} class="zero"{{end}}>{{.Procs}}</dd>{{if .Step}}<dt>step</dt><dd>{{.Step}}</dd>{{else}}<dt>plan</dt><dd class="zero">none</dd>{{end}}<dt>active</dt><dd{{if .Stuck}} class="bad"{{end}}>{{if .LastMs}}<time data-ms="{{.LastMs}}">{{ago .LastMs}}</time> ago{{else}}no event yet{{end}}</dd><dt>last push</dt><dd{{if not .PushMs}} class="zero"{{end}}>{{if .PushMs}}<time data-ms="{{.PushMs}}">{{ago .PushMs}}</time> ago{{else}}none{{end}}</dd></dl></div>
+    {{if .UpdatePending}}<div class="banner"><div class="bh" title="A newer agent image is waiting. The agent is renewed by itself once it has finished its task and been idle for 5 minutes.">update pending</div>{{if .RenewBlocker}}<div class="bx">{{.RenewBlocker}}</div>{{end}}</div>{{end}}
+    {{if .PrereqNote}}<div class="soft small">{{.PrereqNote}}</div>{{end}}
+    {{if .Problem}}<div class="soft small">{{.Problem}}</div>{{end}}
+  </div>
+  <div class="acell">
+    {{if eq .State "working"}}
+      <div class="atitle{{if .Missing}} untitled{{end}}" title="{{.Title}}">{{.Title}}{{if .Missing}} <span class="flag">no title</span>{{end}}</div>
+      <div class="soft small">{{if .Progress}}{{.Progress}}{{if .SinceMs}} · {{end}}{{end}}{{if .SinceMs}}running <time data-ms="{{.SinceMs}}">{{ago .SinceMs}}</time>{{end}}</div>
+      {{if not .Plan}}{{range .Steps}}<div class="step" title="{{.Text}}">▶ {{.Text}}</div>{{end}}{{end}}
+    {{else}}
+      <div class="soft">Last task: {{if .HasLast}}<b class="atitle">{{.LastTitle}}</b> {{if .LastFailed}}(failed) {{end}}<time data-ms="{{.LastWhenMs}}">{{ago .LastWhenMs}}</time> ago{{else}}none yet{{end}}</div>
+    {{end}}
+  </div>
+  <div class="acell">
+    {{if .Plan}}<div class="soft small">{{.PlanLabel}}{{if .PlanTask}}: {{.PlanTask}}{{end}} · <time data-ms="{{.PlanWhenMs}}">{{ago .PlanWhenMs}}</time> ago</div>
+      <ol class="pipe" aria-label="Plan of {{.Label}}">{{range .Plan}}<li class="step-{{.State}}"><span class="pdot" aria-hidden="true">{{.Glyph}}</span><span class="ptext" title="{{.Word}}{{if .Note}}: {{.Note}}{{end}}">{{.Text}}<span class="sr"> — step {{.N}}, {{.Word}}</span>{{if .Note}}<span class="pnote">{{.Note}}</span>{{end}}</span></li>{{end}}</ol>
+    {{else}}<div class="soft">no plan yet</div>{{end}}
+  </div>
+  <div class="acell">
+    {{if .Jobs}}<div class="soft small">PR #{{.JobsOf}}</div>
+      <ol class="pipe" aria-label="CI jobs of pull request {{.JobsOf}}">{{range .Jobs}}<li class="step-{{.State}}"><span class="pdot" aria-hidden="true">{{.Glyph}}</span><span class="ptext">{{if .URL}}<a href="{{.URL}}" title="Log of {{.Name}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}<span class="sr"> — {{.Word}}</span></span></li>{{end}}</ol>
+    {{end}}{{if .Main}}<div class="soft small grp">main</div>
+      <ol class="pipe" aria-label="Workflow runs on main">{{range .Main}}<li class="step-{{.State}}"><span class="pdot" aria-hidden="true">{{.Glyph}}</span><span class="ptext">{{if .URL}}<a href="{{.URL}}" title="Open run: {{.Name}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}<span class="sr"> — {{.Word}}</span><span class="pnote">{{.Verb}} <time data-ms="{{.At}}">{{ago .At}}</time>{{if .Ago}} ago{{end}}{{if .SHA}} · <span class="mono">{{.SHA}}</span>{{end}}</span></span></li>{{end}}</ol>
+    {{end}}{{if not (or .Jobs .Main)}}<div class="soft">no CI jobs</div>{{end}}
+  </div>
+  <div class="acell">
+    {{template "prcol" .}}
+  </div>
+  {{if .Restarts}}<div class="rst"><b>Restarts</b>{{range .Restarts}}<span><time data-ms="{{.WhenMs}}">{{ago .WhenMs}}</time> ago · {{.Kind}}: {{.Reason}}</span>{{end}}</div>{{end}}
+</div>{{end}}</div>
+{{else}}<div class="card soft">No projects yet. <a href="/settings">Add one in Settings.</a></div>{{end}}
+{{end}}
+
+{{define "bar"}}{{if not .Runners}}<div class="idle-all">All idle · {{if .Connected}}{{.Connected}} connected{{else}}none connected{{end}}</div>{{end}}{{range .Runners}}<div class="runner">
+  <div class="head"><span class="dot working pulsing"></span><b>{{.Label}} is working</b><button type="button" data-post="/api/agents/{{.Slug}}/stop">Stop</button></div>
+  {{range .Tasks}}<div class="task{{if .Missing}} untitled{{end}}" title="{{if .Missing}}This task has no title{{else}}{{.Text}}{{end}}">{{.Text}}{{if .Missing}} <span class="flag">no title</span>{{end}}</div>{{end}}
+  {{range .Activity}}<div class="step" title="{{.}}">{{.}}</div>{{end}}
+</div>{{end}}{{end}}
+
+{{define "day"}}<div class="day">{{.}}</div>{{end}}
+
+{{define "message"}}<div class="msg{{if .Mine}} mine{{end}}">
+  {{if .Named}}<span class="who">{{.Who}}</span>{{end}}
+  <div class="bubble{{if eq .Message.Kind "failed"}} bad{{end}}">
+    {{if .Message.QuoteWho}}<div class="quote">↪ {{.Message.QuoteWho}}: {{.Message.Quote}}</div>{{end}}
+    {{if or (eq .Message.Kind "done") (eq .Message.Kind "insight")}}<span class="pill {{if eq .Message.Kind "done"}}done{{else}}waiting{{end}}">{{.Message.Kind}}</span>{{end}}
+    {{if .Message.Files}}<div class="files">{{range .Message.Files}}
+      {{if .Image}}<a href="/files/{{.ID}}/view" target="_blank" rel="noopener"><img src="/files/{{.ID}}" alt="{{if $.Message.Body}}{{$.Message.Body}}{{else}}{{.Name}}{{end}}"></a>
+      {{else}}<a class="file" href="/files/{{.ID}}" download="{{.Name}}">{{.Name}} <span class="soft">{{.Weight}}</span></a>{{end}}{{end}}</div>{{end}}
+    {{if .Message.Attached}}<div class="files">{{range .Message.Attached}}
+      {{if .Live}}<a class="file att" href="/api/attach/{{.ID}}" download="{{.Name}}">{{.Name}} <span class="soft">{{.Weight}}</span></a>
+      {{else}}<span class="file att gone" title="Kept for one day, now removed">{{.Name}} <span>{{.Weight}} · expired</span></span>{{end}}{{end}}</div>{{end}}
+    {{if .Message.Body}}<div class="text">{{md .Message.Body}}</div>{{end}}
+    <div class="meta">{{if .To}}<span>{{.To}}</span>{{end}}<button type="button" class="reply" data-reply="{{.Message.ID}}" data-who="{{.Who}}">Reply</button><button type="button" class="quoteit" data-quote="{{.Message.ID}}" data-who="{{.Who}}">Quote</button><span>{{.Clock}}</span></div>
+    {{if .Answers}}<div class="answers">{{range .Answers}}<a class="agrp" href="#chat" data-agent="{{.Slug}}" aria-label="{{.Words}}"><span class="an">{{.Label}}</span>{{range .Titles}}<i title="{{.}}"></i>{{end}}{{if .More}}<span class="more">+{{.More}}</span>{{end}}</a>{{end}}</div>{{end}}
+  </div>
+  {{range .Progress}}<div class="progress {{.State}}">{{.Words}}</div>{{end}}
+</div>{{end}}
+
+{{define "question"}}{{$q := .Question}}<form class="card ask{{if $q.Closed}} closed{{end}}" data-post="/api/questions/{{$q.ID}}/answer">
+  {{if not $q.Closed}}<div class="waitpill">Waiting for you</div>{{end}}
+  <div class="small soft">{{.Who}} {{if eq $q.Kind "blocked"}}is blocked{{else}}asks for a decision{{end}} · Q#{{$q.ID}} · {{.Clock}}</div>
+  <h3>{{$q.Title}}</h3>
+  {{if $q.Body}}<div class="text">{{md $q.Body}}</div>{{end}}
+  {{if $q.Facts}}<dl class="facts">{{range $q.Facts}}{{if .Text}}<dt>{{.Label}}</dt><dd>{{inl .Text}}</dd>{{else}}<dd class="solo">{{inl .Label}}</dd>{{end}}{{end}}</dl>{{end}}
+  {{if $q.Options}}<div class="opts">{{range $i, $o := $q.Options}}
+    <button type="button" class="opt{{if eq (inc $i) $q.Recommend}} pick{{end}}{{if and $q.Closed (eq $o.Label $q.Answer)}} chosen{{end}}"{{if and $q.Closed (eq $o.Label $q.Answer)}} aria-current="true"{{end}} {{if $q.Closed}}disabled{{else}}data-post="/api/questions/{{$q.ID}}/answer" data-answer="{{$o.Label}}"{{end}}>
+      {{$chosen := and $q.Closed (eq $o.Label $q.Answer)}}{{if $chosen}}<span class="body">{{end}}<span class="name">{{$o.Label}}</span>{{if eq (inc $i) $q.Recommend}}<span class="badge">Recommended</span>{{end}}
+      {{if $o.Cost}}<span class="cost">{{inl $o.Cost}}</span>{{end}}{{if and (eq (inc $i) $q.Recommend) $q.Why}}<span class="cost">Why: {{inl $q.Why}}</span>{{end}}{{if $chosen}}<span class="sr">Your choice</span></span><svg class="tick" style="width:2.25rem;height:2.25rem;max-width:2.5rem;max-height:2.5rem;color:var(--working)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>{{end}}
+    </button>{{end}}</div>{{end}}
+  {{if $q.Closed}}
+    {{if and $q.Answer (not .Chosen)}}<div class="yours"><span class="label">Your answer</span><span class="ans">{{$q.Answer}}</span></div>{{end}}
+    <div class="small soft">{{.Outcome}}</div>
+  {{else}}
+    <div class="actions"><input name="answer" id="a{{$q.ID}}" autocomplete="off" placeholder="{{if $q.Options}}Other answer{{else}}Your answer{{end}}">
+      <button type="submit">Answer</button>
+      <button type="button" class="quiet" data-post="/api/questions/{{$q.ID}}/ask" data-fields title="Send this as a question; the card stays open">Ask back</button>
+      <button type="button" class="quiet" data-post="/api/questions/{{$q.ID}}/dismiss">Dismiss</button></div>
+  {{end}}
+</form>{{end}}
+
+{{define "permission"}}{{$p := .Permission}}<div class="card ask{{if $p.Allow}} closed{{end}}">
+  {{if not $p.Allow}}<div class="waitpill">Waiting for you</div>{{end}}
+  <div class="small soft">{{.Clock}}</div>
+  <h3>{{if eq $p.Agent "gc deploy"}}Deploy Ground Control?{{else if eq $p.Agent "gc docker"}}Clean Docker?{{else}}{{.Who}} asks permission{{end}}</h3>
+  <p class="why"><b>Why:</b> {{if $p.Reason}}{{$p.Reason}}{{else}}No reason given by the agent{{end}}</p>
+  <pre><code>{{$p.Text}}</code></pre>
+  {{if and $p.ShowRuleChoice (not $p.Allow) $p.Offer}}<div class="rulebox"><span class="label">Always allow, optional</span><p>Always allow: {{$p.Verb}} <b>{{$p.Subject}}</b>{{$p.Note}}, for {{.Who}}, until its Claude session restarts.</p><code>{{$p.Rule}}</code></div>
+  {{else if and $p.ShowRuleChoice (not $p.Allow)}}<div class="rulebox none"><span class="label">Allow once only</span><p>No narrow rule possible. Claude offered none that is safe to save, and any rule for this command would allow more than this one call.</p></div>
+  {{else if and $p.ShowRuleChoice $p.Always $p.Offer}}<div class="rulebox"><span class="label">Allowed always</span><p>Allowed always: {{$p.Verb}} <b>{{$p.Subject}}</b>{{$p.Note}}, for {{.Who}}, until its Claude session restarts.</p><code>{{$p.Rule}}</code></div>{{end}}
+  <div class="actions">
+    {{if $p.Allow}}<button type="button" disabled{{if and (deref $p.Allow) (not $p.Always)}} class="chosen yes" aria-current="true"{{end}}>{{if and (deref $p.Allow) (not $p.Always)}}<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>{{end}}{{if $p.ShowRuleChoice}}Allow once{{else}}Approve{{end}}{{if and (deref $p.Allow) (not $p.Always)}}<span class="sr">Your choice</span>{{end}}</button>{{if and $p.ShowRuleChoice $p.Always}}<button type="button" disabled class="chosen yes" aria-current="true"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>Allow always<span class="sr">Your choice</span></button>{{end}}<button type="button" disabled{{if not (deref $p.Allow)}} class="chosen no" aria-current="true"{{end}}>{{if not (deref $p.Allow)}}<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>{{end}}Deny{{if not (deref $p.Allow)}}<span class="sr">Your choice</span>{{end}}</button>
+    {{else if $p.ShowRuleChoice}}<button type="button" class="primary" data-post="/api/permissions/{{$p.ID}}" data-allow="yes">Allow once</button>{{if $p.Offer}}<button type="button" data-post="/api/permissions/{{$p.ID}}" data-allow="yes" data-always="yes">Allow always (this rule)</button>{{end}}<button type="button" data-post="/api/permissions/{{$p.ID}}" data-allow="no">Deny</button>
+    {{else}}<button type="button" class="primary" data-post="/api/permissions/{{$p.ID}}" data-allow="yes">Approve</button><button type="button" data-post="/api/permissions/{{$p.ID}}" data-allow="no">Deny</button>{{end}}
+  </div>
+  {{if .Outcome}}<div class="small soft">{{.Outcome}}</div>{{end}}
+</div>{{end}}
+
+{{define "unfinished"}}<h2 id="unfinished-title">Unfinished</h2><div class="ufbody">
+{{if .}}{{range .}}<div class="ufrow"><b>{{.Label}}</b>
+  {{if .Mid}}<span class="uf mid">mid-turn{{if .LastMs}}, last event <time data-ms="{{.LastMs}}">{{ago .LastMs}}</time> ago{{end}}</span>{{end}}
+  {{range .Tasks}}<span class="uf{{if .Missing}} untitled{{end}}" title="Running task">▶ {{.Text}}{{if .Missing}} <span class="flag">no title</span>{{end}}</span>{{end}}
+  {{range .Needs}}<button type="button" class="uf need" data-need="{{.Key}}" data-chip="{{.Chip}}">? {{.What}}: {{.Title}} · answer</button>{{end}}
+  {{range .Branches}}<span class="uf" title="Not merged into the default branch">⑂ <code>{{.Name}}</code> {{.Commit}} {{.Subject}}</span>{{end}}
+</div>{{end}}{{else}}<div class="uf none">nothing unfinished</div>{{end}}</div>{{end}}
+
+{{define "quota"}}<div class="quota n{{len .}}" role="group" aria-label="Model usage">{{range .}}<button type="button" class="acct{{if .Stale}} stale{{end}}" data-at="{{.AtMs}}"{{if .Limited}} data-name="{{.Name}}" data-rest="{{.Rest}}"{{end}} aria-label="{{.Tip}}" title="{{.Tip}}">
+  {{if eq .Provider "claude"}}<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><g stroke="#d97757" stroke-width="2.6" stroke-linecap="round"><path d="M12 2v7M12 15v7M2 12h7M15 12h7M5 5l5 5M14 14l5 5M19 5l-5 5M10 14l-5 5"/></g></svg>{{else}}<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>{{end}}
+  {{if .NoData}}<span class="nodata">no data</span>{{else}}<div class="lines">{{range .Wins}}{{if .Limit}}<div class="q {{.Limit}}" data-lim><span class="lbl">{{.Label}}</span><span class="st on-lim"><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span><b>Limit reached</b>, resets in <time class="cd" data-until="{{.ResetsMs}}">{{.Count}}</time></span></span><span class="st on-rst"><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg><span>Limit reset</span></span></div>{{else}}<div class="q {{.Level}}"><span class="lbl">{{.Label}}</span><span class="bar"><i style="width:{{.Pct}}%"></i></span><span class="pct">{{.Pct}}%</span><span class="reset">↻ <time data-until="{{.ResetsMs}}">{{.Reset}}</time></span></div>{{end}}{{end}}</div>
+  <span class="age"><time data-ms="{{.AtMs}}">{{ago .AtMs}}</time> old</span>{{end}}
+</button>{{end}}{{range .}}{{if .Limited}}<div class="tip" role="tooltip" hidden></div>{{end}}{{end}}</div>{{end}}
+
+{{define "psq"}}{{with .Sq}}<i class="psq {{.Cls}}" role="img" aria-label="{{.Title}}" title="{{.Title}}"></i>{{end}}{{end}}
+
+{{define "plink"}}<a class="prl" href="{{if .Need}}#chat{{else if and (eq .Status "attention") .Href}}{{.Href}}{{else}}{{.URL}}{{end}}"{{if .Need}} data-need="{{.Need}}" data-chip="{{.Chip}}"{{else}} target="_blank" rel="noreferrer"{{end}}>#{{.Number}} {{.Title}}</a>{{end}}
+
+{{define "prline"}}<div class="prr{{if eq .Status "attention"}} attn{{end}}" data-pr="{{.Number}}">{{template "psq" .}}<span class="ptt">{{template "plink" .}}</span></div>{{end}}
+
+{{define "prcol"}}{{if .PRs}}<div class="soft small">{{.PRsLabel}}</div><div class="prs">{{range .PRs}}{{template "prline" .}}{{end}}</div>
+    {{if .PRRest}}<div class="prest"><span class="pq" role="group" aria-label="{{len .PRRest}} more open pull requests">{{range .PRRest}}{{template "psq" .}}{{end}}</span><span class="pn">+{{len .PRRest}} more</span></div>{{end}}
+    {{else}}<div class="soft">{{.PRNote}}</div>{{end}}
+    {{with .PRLast}}<div class="plast">{{template "psq" .L}}<span class="pk {{.Cls}}">{{.Kind}}</span><span class="ptt">{{template "plink" .L}}</span><span class="lage"><time data-ms="{{.L.WhenMs}}">{{ago .L.WhenMs}}</time> ago</span></div>{{end}}{{end}}
+
+{{define "prneeds"}}{{if .Needs}}<div class="pin prs" role="region" aria-label="Pull requests that need you"><h2>{{if eq (len .Needs) 1}}1 pull request needs{{else}}{{len .Needs}} pull requests need{{end}} you</h2>{{range .Needs}}<div class="pinrow">{{template "psq" .}}<b class="ptt">{{template "plink" .}}</b><span class="meta">{{.Agent}}</span></div>{{end}}{{if .Others}}<h2 class="o">Other open pull requests</h2>{{range .Others}}<div class="pag"><b>{{.Label}}</b><span class="pq" role="group" aria-label="{{.Label}}: {{len .Open}} open pull requests">{{range .Open}}{{template "psq" .}}{{end}}</span><span class="pt">{{len .Open}} open</span></div>{{end}}{{end}}</div>{{end}}{{end}}
+
+{{define "dlog"}}<div id="dside"><div id="dchips" role="tablist" aria-orientation="vertical" aria-label="Projects">{{range .Projects}}<button type="button" role="tab" id="dtab-{{.Slug}}" aria-selected="false" aria-controls="dp-{{.Slug}}" tabindex="-1" class="chip{{if .RH}} rh{{end}}" title="{{.Label}}" data-dtab="{{.Slug}}"><span class="cname">{{if .RH}}{{template "crown"}}{{end}}{{.Tab}}</span><span class="cnum" title="{{.Count}} decisions">{{.Count}}</span></button>{{end}}</div></div>
+<div id="dpane">{{range .Projects}}<div class="dp" id="dp-{{.Slug}}" role="tabpanel" aria-labelledby="dtab-{{.Slug}}" data-slug="{{.Slug}}" data-label="{{.Label}}" hidden>
+  <div class="d-lead"><h2>Decision log<small>{{.Label}}{{if and .Repo (ne .Repo .Label)}} · {{.Repo}}{{end}}</small></h2>
+    <div class="d-bar"><div class="d-filters" role="group" aria-label="Filter">
+      <button type="button" class="d-f" data-f="all" aria-pressed="true">all<span class="n">{{.Count}}</span></button>
+      <button type="button" class="d-f" data-f="changed" aria-pressed="false">changed<span class="n">{{.Changed}}</span></button>
+      <button type="button" class="d-f" data-f="merged" aria-pressed="false">merged<span class="n">{{.Merged}}</span></button></div>
+</div></div>
+  {{range .Chains}}<section class="card d-chain" aria-label="Chain {{.Name}}" data-chain="{{.Name}}"><header><h3><span class="k">CHAIN</span>{{.Name}}</h3><span class="d-count" data-all="{{len .Entries}}">{{len .Entries}} decision{{if ne (len .Entries) 1}}s{{end}}</span></header><ol class="d-tl">
+    {{range .Entries}}<li class="d-e s-{{.State}}{{if .Muted}} muted{{end}}" id="e-{{.ID}}" data-s="{{.State}}">
+      <div class="d-head"><a class="d-id" href="#e-{{.ID}}" data-go="{{.ID}}">#{{.ID}}</a><span class="d-title">{{.Title}}</span><span class="pill {{.Pill}}">{{.State}}</span></div>
+      <p class="d-dec">{{.Decision}}</p>
+      {{if .Why}}<p class="d-why"><b>why</b>{{.Why}}</p>{{end}}{{if .Note}}<p class="d-why"><b>note</b>{{.Note}}</p>{{end}}
+      <div class="d-meta"><span class="d-date">{{.Date}}</span>{{if .Refs}}<span class="refs">{{range .Refs}}{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer" title="{{.Title}}">{{.Text}}</a>{{else}}<span class="sep" title="{{.Title}}">{{.Text}}</span>{{end}}{{end}}</span>{{end}}{{if .Rels}}<span class="rel">{{range .Rels}}<a href="#e-{{.ID}}" data-go="{{.ID}}">{{.Word}} <b>#{{.ID}}</b>{{.Where}} {{.Dir}}</a>{{end}}</span>{{end}}</div>
+    </li>{{end}}</ol></section>{{end}}
+  <p class="d-empty"{{if .Chains}} hidden{{end}}>{{if .Chains}}No decisions match this filter.{{else}}No decisions logged for this project yet.{{end}}</p>
+</div>{{end}}</div>{{end}}
+
+{{define "docs"}}<div id="xside"><div id="xchips" role="tablist" aria-orientation="vertical" aria-label="Projects">{{range .Projects}}<button type="button" role="tab" id="xtab-{{.Slug}}" aria-selected="false" aria-controls="xp-{{.Slug}}" tabindex="-1" class="chip{{if .RH}} rh{{end}}" title="{{.Label}}" data-xtab="{{.Slug}}"><span class="cname">{{if .RH}}{{template "crown"}}{{end}}{{.Tab}}</span></button>{{end}}</div></div>
+<div id="xpane">{{range .Projects}}<div class="xp" id="xp-{{.Slug}}" role="tabpanel" aria-labelledby="xtab-{{.Slug}}" data-slug="{{.Slug}}" hidden><iframe title="Documents of {{.Label}}" data-src="/docs/{{.Slug}}/" sandbox="allow-same-origin allow-scripts allow-popups"></iframe></div>{{end}}{{if not .Projects}}<p class="d-empty">No documents yet. Mark a class with site in artifacts.yml.</p>{{end}}</div>{{end}}

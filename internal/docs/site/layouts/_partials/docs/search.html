@@ -1,0 +1,12 @@
+{{ if default true .Site.Params.BookSearch }}
+<div class="book-search hidden">
+  <input id="book-search-input" type="search"
+    placeholder="{{ partial "docs/text/i18n" "Search" }}"
+    aria-label="{{ partial "docs/text/i18n" "Search" }}"
+    maxlength="64" data-hotkeys="s/" autocomplete="off" />
+  <div class="book-search-spinner hidden"></div>
+  <ul id="book-search-results" aria-label="Search results"></ul>
+  <p id="book-search-empty" class="empty" role="status" hidden><b>No matches for <span id="book-search-term"></span></b><span>Check the spelling, or search by a word from the title.</span></p>
+</div>
+<script>document.querySelector(".book-search").classList.remove("hidden")</script>
+{{ end }}

@@ -1,0 +1,56 @@
+{{define "dsearch"}}
+// D.Log search: the query language and the matching, as plain functions with no page in them (internal/web/dsearch_test.go runs them with node).
+// Terms are separated by white space. "+word" and a bare word must appear; "-word" must not, and a denied word wins over everything.
+// A "quoted phrase" is one term; +"phrase" and -"phrase" take a sign as a word does. A lone sign or an empty quote is ignored.
+// An unclosed quote takes the rest of the text as the phrase. Matching is a case-folded substring test: no pattern is built from the query.
+function dfold(s) { return String(s).toLowerCase(); }
+function dsquash(s) { return s.replace(/\s+/g, " ").trim(); }
+function dparse(q) {
+  const s = String(q), n = s.length, must = [], not = [];
+  let i = 0;
+  while (i < n) {
+    while (i < n && /\s/.test(s[i])) i++;
+    if (i >= n) break;
+    let sign = "";
+    if (s[i] === "+" || s[i] === "-") { sign = s[i]; i++; }
+    let t = "";
+    if (s[i] === '"') {
+      i++;
+      const j = s.indexOf('"', i);
+      if (j < 0) { t = s.slice(i); i = n; } else { t = s.slice(i, j); i = j + 1; }
+    } else {
+      const from = i;
+      while (i < n && !/\s/.test(s[i])) i++;
+      t = s.slice(from, i);
+    }
+    t = dsquash(dfold(t));
+    if (t) (sign === "-" ? not : must).push(t);
+  }
+  return { must, not };
+}
+function dactive(p) { return p.must.length + p.not.length > 0; }
+// dhay folds the fields of one entry into the one text the query is tried on.
+function dhay(fields) { return fields.map((f) => dsquash(dfold(f || ""))).join("\n"); }
+function dmatch(hay, p) {
+  for (const t of p.not) if (hay.includes(t)) return false;
+  for (const t of p.must) if (!hay.includes(t)) return false;
+  return true;
+}
+// dranges gives the [from, to) spans of a text that the wanted terms cover, joined where they touch or overlap.
+function dranges(text, p) {
+  const low = dfold(text);
+  if (low.length !== text.length) return [];
+  const spans = [];
+  for (const t of p.must) {
+    for (let at = low.indexOf(t); at >= 0; at = low.indexOf(t, at + t.length)) spans.push([at, at + t.length]);
+  }
+  spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const out = [];
+  for (const sp of spans) {
+    const last = out[out.length - 1];
+    if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]);
+    else out.push([sp[0], sp[1]]);
+  }
+  return out;
+}
+{{end}}

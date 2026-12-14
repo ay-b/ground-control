@@ -1,0 +1,17 @@
+{{- /* General > part > subpart, above the title. A single file has only the way back to the list. */ -}}
+{{- $set := partial "docs/set" . -}}
+{{- $p := . -}}
+{{- if not .IsHome }}
+<nav class="crumbs" aria-label="Breadcrumb">
+  {{- if and $set (ne $p $set) }}
+  <a href="{{ $set.RelPermalink }}">{{ partial "docs/title" $set }}</a>
+  {{- $show := false }}
+  {{- range .Ancestors.Reverse }}
+    {{- if and $show (.Content) }}<i aria-hidden="true">›</i><a href="{{ .RelPermalink }}">{{ partial "docs/num" (dict "Page" . "Set" $set) }} {{ partial "docs/title" . }}</a>{{ end }}
+    {{- if eq . $set }}{{ $show = true }}{{ end }}
+  {{- end }}
+  {{- else }}
+  <a href="{{ .Site.Home.RelPermalink }}">Documents</a>
+  {{- end }}
+</nav>
+{{- end }}

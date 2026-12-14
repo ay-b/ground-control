@@ -1,0 +1,18 @@
+{{define "viewer.html"}}{{template "head"}}<title>{{.Name}} · Ground Control</title>
+<style>
+body { margin:0; display:flex; flex-direction:column; min-height:100vh; }
+#bar { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.5rem 1rem; background:var(--side); border-bottom:.0625rem solid var(--line); }
+#bar span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--soft); font:500 .8125rem var(--font-mono); }
+#stage { flex:1; display:flex; align-items:center; justify-content:center; padding:1rem; }
+#stage img { display:block; max-width:100%; max-height:calc(100vh - 5.5rem); object-fit:contain; }
+</style></head>
+<body>
+<div id="bar"><span>{{.Name}}</span><button type="button" id="close">Close</button></div>
+<div id="stage"><img src="/files/{{.ID}}" alt="{{.Name}}"></div>
+<script nonce="{{.Nonce}}">
+"use strict";
+// The tab was opened by a click on the picture: close it, or go back to the chat if the browser refuses.
+document.getElementById("close").addEventListener("click", () => { window.close(); setTimeout(() => { location.href = "/#chat"; }, 200); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") document.getElementById("close").click(); });
+</script>
+</body></html>{{end}}
