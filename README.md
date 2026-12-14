@@ -37,9 +37,27 @@ docker version
 docker compose version
 ```
 
-## Install
+## Install with an AI agent (easiest)
 
-Run these on the computer that will host Ground Control.
+An AI agent such as [Claude Code](https://claude.com/claude-code) can do the setup for you. It asks where to install, how you want to open it (this computer, a server, a name such as `gc.local`, or your own domain), and runs the commands.
+
+1. Install the agent on your own computer.
+2. Start it in an empty folder.
+3. Paste this:
+
+   ```text
+   Install Ground Control for me. Get https://github.com/ay-b/ground-control
+   and follow SETUP.md in it exactly. Ask me its questions first. Never ask me
+   to paste passwords, keys or tokens into this chat.
+   ```
+
+4. Answer the questions. Read each command before you allow it.
+
+Type passwords, keys and tokens only into Ground Control's own pages or your git host.
+
+## Install by hand
+
+Run these on the computer that will host Ground Control. To open it under a local name or your own domain, see [SETUP.md](SETUP.md#step-4-choose-how-to-open-it).
 
 **1. Download it.**
 
@@ -339,6 +357,7 @@ You do not need these to start.
 | `deploy/` | Scripts for self-deploy. |
 | `docs-site/` | The builder for the Docs pages, with the Hugo Book theme. |
 | `right-hand/` | The Right Hand rules, skill and installer. |
+| `SETUP.md` | Installation guide for an AI agent. |
 
 ## What has not been tested
 
