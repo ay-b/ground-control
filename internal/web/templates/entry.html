@@ -20,7 +20,7 @@ document.querySelector("form").addEventListener("submit", async (event) => {
 });
 </script>{{end}}
 
-{{define "setup.html"}}{{template "head"}}<title>Set up · Ground Control</title>{{template "entrystyle"}}</head>
+{{define "setup.html"}}{{template "head" .}}<title>Set up · Ground Control</title>{{template "entrystyle"}}</head>
 <body><main><h1 id="brand">{{template "logo"}}Set up Ground Control</h1>
 <form class="card" data-post="/setup" data-next="/settings#general">
   <label>Setup token<input name="token" required autocomplete="off" spellcheck="false"></label>
@@ -31,7 +31,7 @@ document.querySelector("form").addEventListener("submit", async (event) => {
   <button type="submit" class="primary">Create account</button><div class="msgline" role="status"></div>
 </form></main>{{template "entryscript" .}}</body></html>{{end}}
 
-{{define "login.html"}}{{template "head"}}<title>Sign in · Ground Control</title>{{template "entrystyle"}}</head>
+{{define "login.html"}}{{template "head" .}}<title>Sign in · Ground Control</title>{{template "entrystyle"}}</head>
 <body><main><h1 id="brand">{{template "logo"}}Ground Control</h1>
 <form class="card" data-post="/login" data-next="/">
   <label>Username<input name="username" required autocomplete="username"></label>
