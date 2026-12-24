@@ -160,6 +160,22 @@ A new agent appears on the dashboard. Its first start takes a while.
 
 **6. Set up Right Hand.** See the next section.
 
+### Import projects you already have
+
+Run these on the host, with Ground Control up.
+
+```sh
+sh import/folder.sh ~/code/workspace                        # report only
+sh import/folder.sh ~/code/workspace --yes --register-keys  # add them; keys go to GitHub with `gh`
+sh import/session.sh ~/.claude/projects/<folder>/<id>.jsonl <project>
+```
+
+- The report lists each repository's remote and what stays behind: changed and untracked files, stashes, extra worktrees, and commits on no remote it knows of (fetch first for a fresh answer).
+- Every project gets its own deploy key with write access. Without `--register-keys` the public keys are printed for you to add.
+- A session is moved only when you name it. Its transcript may hold secrets.
+- The source folder is only read.
+- Docker's default address pools hold about thirty networks, and each agent has one. If agents do not start with "all predefined address pools have been fully subnetted", set `GC_AGENT_SUBNETS=10.213.0.0/16` (a range your host does not use) in `.env`.
+
 ## Right Hand
 
 Right Hand is created automatically. It has no repository. Use it as your single point of contact:

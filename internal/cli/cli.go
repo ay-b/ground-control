@@ -31,6 +31,8 @@ const help = `bridge: talk to the owner and the other agents.
   bridge resend <id> [agent]        write an undelivered message to its agent again now (Right Hand only)
   bridge renew <agent> [--force|--fresh]  recreate an agent's container when it is idle, same session; --force now, unless its turn began under 30 min ago (Right Hand only); --fresh: resume note first, then a NEW session in a new container (Right Hand and the Ground Control agent)
   bridge reconfigure                send every agent its settings again (Right Hand only)
+  bridge project list               the projects (Right Hand only)
+  bridge project add <ssh url> [--branch B]   add one with a new deploy key; it starts once the owner registers the key (Right Hand only)
   bridge report done|insight TEXT [--proof "CMD"]   tell the owner; the proof line is kept with it
   bridge ask --kind decision|blocked --title T [--body B] [--fact "label::text"]...
              [--option "label::what it costs"]... [--recommend N --why W]
@@ -280,6 +282,18 @@ func Parse(args []string, stdin io.Reader) (proto.CLIRequest, error) {
 		}
 		if r.To == "" {
 			return r, errors.New("bridge renew <agent> [--force|--fresh]")
+		}
+	case "project":
+		bad := errors.New("bridge project list | add <ssh url> [--branch B]")
+		switch {
+		case len(args) == 1 && args[0] == "list":
+			r.Kind = "list"
+		case len(args) == 2 && args[0] == "add":
+			r.Kind, r.Text = "add", args[1]
+		case len(args) == 4 && args[0] == "add" && args[2] == "--branch":
+			r.Kind, r.Text, r.Ref = "add", args[1], args[3]
+		default:
+			return r, bad
 		}
 	case "undelivered":
 	case "resend":
