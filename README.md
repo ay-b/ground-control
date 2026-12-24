@@ -183,7 +183,7 @@ Open the link and create the passkey. The browser can also put it on your phone 
 - **A lost device:** remove its passkey in Settings > Security. All browsers are signed out.
 - **All passkeys lost:** run `gc enroll` again.
 - A passkey belongs to the host name. If the name changes, or after a restore from a backup (passkeys are not in it), enroll again.
-- Switching this on ends the password sign-in and its sessions. Unset the variable to go back.
+- Switching this on ends the password sign-in; sessions from it end when the first passkey is registered. Unset the variable to go back.
 
 ## Right Hand
 

@@ -160,7 +160,7 @@ func (a *Auth) BeginRegister(signedIn bool, enrol string) (any, string, error) {
 		return nil, "", errNoPasskeys
 	}
 	sum := ""
-	if !signedIn {
+	if enrol != "" || !signedIn { // a link works in a signed-in browser too
 		if sum = digest(enrol); !a.enrolValid(sum) {
 			return nil, "", errEnrol
 		}
@@ -169,7 +169,7 @@ func (a *Auth) BeginRegister(signedIn bool, enrol string) (any, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if signedIn && len(o.keys) == 0 { // a session left from the password sign-in cannot take the first passkey
+	if sum == "" && len(o.keys) == 0 { // a session left from the password sign-in cannot take the first passkey
 		return nil, "", errEnrol
 	}
 	options, session, err := a.wa.BeginRegistration(o, webauthn.WithExclusions(webauthn.Credentials(o.keys).CredentialDescriptors()))
