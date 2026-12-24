@@ -120,6 +120,7 @@ func (s *Server) Dashboard() http.Handler {
 	mux.HandleFunc("GET /setup", s.setupPage)
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("GET /fonts/{name}", serveFont)
+	s.passkeyRoutes(mux)
 	mux.HandleFunc("POST /setup", s.public(s.doSetup))
 	mux.HandleFunc("POST /login", s.public(s.doLogin))
 	mux.HandleFunc("GET /events", s.signed(s.events))
@@ -183,6 +184,7 @@ func (s *Server) Dashboard() http.Handler {
 		"/api/integrations/telegram/unbind":  s.telegramUnbind,
 		"/api/claude/login":                  s.signIn,
 		"/api/claude/code":                   s.signInCode,
+		"/api/passkeys/remove":               s.passkeyRemove,
 		"/api/logout":                        nil,
 	} {
 		if h == nil {
@@ -235,7 +237,7 @@ func previewAllowed(r *http.Request) bool {
 	case http.MethodGet, http.MethodHead:
 		return true
 	case http.MethodPost:
-		return r.URL.Path == "/login" || r.URL.Path == "/api/logout"
+		return r.URL.Path == "/login" || r.URL.Path == "/api/logout" || strings.HasPrefix(r.URL.Path, "/passkey/login/")
 	}
 	return false
 }
@@ -353,6 +355,8 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 	case !has:
 		http.Redirect(w, r, "/setup", http.StatusFound)
+	case s.Auth.Passkeys():
+		s.render(w, "passkey-login", nil)
 	default:
 		s.render(w, "login.html", nil)
 	}

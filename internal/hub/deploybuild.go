@@ -352,6 +352,10 @@ func (h *Hub) checkReady(ctx context.Context) {
 func (h *Hub) deployStateLine() string {
 	h.mu.Lock()
 	d := h.deploys
+	if d == nil { // deploying is not set up; a panic here would leave h.mu held and freeze the hub
+		h.mu.Unlock()
+		return ""
+	}
 	state, ready := d.state, d.ready
 	h.mu.Unlock()
 	what, _ := h.Store.Setting("deploying")
