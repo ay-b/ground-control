@@ -62,6 +62,8 @@ func main() {
 		err = haulStatus(ctx, args[1:])
 	case "import":
 		err = importBackup(args[1:], os.Stdout)
+	case "project":
+		err = project(args[1:], os.Stdout)
 	case "agent":
 		o := agent.Options{URL: os.Getenv("GC_URL"), Slug: os.Getenv("GC_AGENT"), Token: os.Getenv("GC_TOKEN"),
 			Home: env("HOME", "/home/gc"), ReadyAddr: ":" + proto.ReadyPort}
@@ -71,12 +73,34 @@ func main() {
 		}
 		err = agent.New(o).Run(ctx)
 	default:
-		err = errors.New("usage: gc serve | gc agent | gc health | gc haul-status | gc import FILE --passphrase-file FILE [--yes]")
+		err = errors.New("usage: gc serve | gc agent | gc health | gc haul-status | gc project add URL [BRANCH] | gc import FILE --passphrase-file FILE [--yes]")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gc:", err)
 		os.Exit(1)
 	}
+}
+
+// project adds a project from the host, with a new deploy key: docker exec ground-control /gc project add URL
+func project(args []string, out io.Writer) error {
+	if len(args) < 2 || len(args) > 3 || args[0] != "add" {
+		return errors.New("usage: gc project add URL [BRANCH]")
+	}
+	st, err := store.Open(env("GC_DATA", "/data"))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	branch := ""
+	if len(args) == 3 {
+		branch = args[2]
+	}
+	text, err := hub.New(st).AddWithNewKey(args[1], branch)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, text)
+	return nil
 }
 
 // health asks the main service in this container for its sign-in page.

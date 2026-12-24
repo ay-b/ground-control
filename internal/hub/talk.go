@@ -545,6 +545,8 @@ func (h *Hub) CLI(agent string, r proto.CLIRequest) (string, error) {
 			return h.listMessages(visible, r.ID, 1, agent)
 		}
 		return h.listMessages(visible, r.ID, 1)
+	case "project":
+		return h.projectCLI(agent, r)
 	case "reconfigure":
 		if agent != proto.RightHand {
 			return "", errors.New("only Right Hand has agents reread their settings")

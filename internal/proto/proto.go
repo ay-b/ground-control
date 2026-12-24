@@ -169,7 +169,7 @@ const (
 
 // CLIRequest is one `bridge` command run inside an agent.
 type CLIRequest struct {
-	Cmd       string        `json:"cmd"` // send, reply, ask, report, agents, inbox, show, history, withdraw, reconfigure, undelivered, resend and renew (Right Hand only; renew: to is the agent, kind force), deploy, plan, image, artifact (kind put, list, link or copy; text is the class), browser (kind start, stop or status)
+	Cmd       string        `json:"cmd"` // send, reply, ask, report, agents, inbox, show, history, withdraw, reconfigure, project (list or add; text is the address), undelivered, resend and renew (Right Hand only; renew: to is the agent, kind force), deploy, plan, image, artifact (kind put, list, link or copy; text is the class), browser (kind start, stop or status)
 	To        string        `json:"to,omitempty"`
 	ID        int64         `json:"id,omitempty"`
 	Text      string        `json:"text,omitempty"`

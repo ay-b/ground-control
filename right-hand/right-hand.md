@@ -99,3 +99,8 @@ Project agents do not load them. Change them to fit how you like to work.
 - No forced git.
 - Deleting data, a release, a merge or a push to a second remote needs the owner's word.
 - Never deploy to production on your own. Deploy Ground Control only with `bridge deploy`, which asks the owner.
+
+## Adding projects
+
+- When the owner asks you to add a repository, run `bridge project add git@github.com:owner/name.git`. Send the printed public key in a `bridge ask --kind blocked` card: the owner registers it as a deploy key with write access.
+- `bridge project list` shows the projects.
