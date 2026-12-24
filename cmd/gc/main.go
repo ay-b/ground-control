@@ -62,6 +62,8 @@ func main() {
 		err = haulStatus(ctx, args[1:])
 	case "import":
 		err = importBackup(args[1:], os.Stdout)
+	case "enroll":
+		err = enrol(os.Stdout)
 	case "agent":
 		o := agent.Options{URL: os.Getenv("GC_URL"), Slug: os.Getenv("GC_AGENT"), Token: os.Getenv("GC_TOKEN"),
 			Home: env("HOME", "/home/gc"), ReadyAddr: ":" + proto.ReadyPort}
@@ -71,12 +73,31 @@ func main() {
 		}
 		err = agent.New(o).Run(ctx)
 	default:
-		err = errors.New("usage: gc serve | gc agent | gc health | gc haul-status | gc import FILE --passphrase-file FILE [--yes]")
+		err = errors.New("usage: gc serve | gc agent | gc health | gc haul-status | gc enroll | gc import FILE --passphrase-file FILE [--yes]")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gc:", err)
 		os.Exit(1)
 	}
+}
+
+// enrol prints a one-time link that registers a passkey. It is run on the host: docker exec ground-control /gc enroll
+func enrol(out io.Writer) error {
+	st, err := store.Open(env("GC_DATA", "/data"))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	guard := auth.New(st)
+	if err := guard.UsePasskeys(os.Getenv("GC_PASSKEY_ORIGIN")); err != nil {
+		return err
+	}
+	link, err := guard.Enrol()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Open this link within 15 minutes; it works once:\n%s\n", link)
+	return nil
 }
 
 // health asks the main service in this container for its sign-in page.
@@ -194,6 +215,9 @@ func serve(ctx context.Context) error {
 	site.Edge = artifacts.NewEdge("", containers.Docker, func() artifacts.Config { return artifacts.LoadConfig(st) }, h.Logf)
 	site.Edge.Runner, site.Edge.Main = containers.Docker, containers.Main
 	site.Edge.Dash = artifacts.DashboardHost(strings.Split(env("GC_HOSTS", ""), ","), env("GC_WEB", ""), env("GC_REACH", ""))
+	if err := guard.UsePasskeys(os.Getenv("GC_PASSKEY_ORIGIN")); err != nil {
+		return err
+	}
 	if token, err := guard.SetupToken(); err != nil {
 		return err
 	} else if token != "" {
@@ -344,6 +368,9 @@ func previewEdge(st *store.Store, logf func(string, ...any)) *artifacts.Edge {
 // Right Hand: the preview must not act on anything. It refuses to start while there is no account, since /setup would be open.
 func servePreview(ctx context.Context, h *hub.Hub, st *store.Store, data string) error {
 	guard := auth.New(st)
+	if err := guard.UsePasskeys(os.Getenv("GC_PASSKEY_ORIGIN")); err != nil {
+		return err
+	}
 	if has, err := guard.HasAccount(); err != nil {
 		return err
 	} else if !has {

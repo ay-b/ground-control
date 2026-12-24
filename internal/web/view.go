@@ -568,6 +568,14 @@ func (s *Server) settings(w http.ResponseWriter, _ *http.Request) {
 		data[name] = value
 	}
 	data["PermissionModes"] = proto.PermissionModes
+	if s.Auth.Passkeys() {
+		list, err := s.Auth.List()
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		data["PasskeysOn"], data["Passkeys"] = true, list
+	}
 	data["HaulOn"], data["Haul"] = s.Haul != nil, s.haulView()
 	data["Deploys"] = s.deploysView(0)
 	if m, _ := data["PermissionMode"].(string); m == "" {

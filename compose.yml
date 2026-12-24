@@ -23,6 +23,8 @@ services:
       # Host names the dashboard answers to, as the browser sends them (name:port, comma separated). Any other gets HTTP 421.
       # Same default as the code (cmd/gc/main.go). Add your domain here, e.g. GC_HOSTS=gc.example.org,127.0.0.1:8765,localhost:8765
       GC_HOSTS: ${GC_HOSTS:-127.0.0.1:8765,localhost:8765}
+      # Set to the https address of the dashboard to sign in with passkeys only, such as https://box.example.ts.net
+      GC_PASSKEY_ORIGIN: ${GC_PASSKEY_ORIGIN:-}
       # Public or tunnel web access of the dashboard, and how the host is reached (public or local). Public writes the Traefik route.
       GC_WEB: ${GC_WEB:-}
       GC_REACH: ${GC_REACH:-}

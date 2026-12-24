@@ -211,6 +211,9 @@ details.item > div { padding:0 1rem .875rem; }
       </section>
 
       <section id="pane-security">
+        {{if .PasskeysOn}}<div class="card" style="margin-bottom:.75rem"><h2>Passkeys</h2>
+          {{range .Passkeys}}<form class="row" data-post="/api/passkeys/remove"><input type="hidden" name="name" value="{{.ID}}"><span>{{.Name}} · {{slice .ID 0 8}}</span><button type="submit" class="danger">Remove</button><div class="msgline" role="status"></div></form>{{end}}
+          <p class="soft small">Removing one signs every browser out. <a href="/enroll">Add a passkey</a></p></div>{{end}}
         {{range .Keys}}<details class="item"><summary><b>{{.Name}}</b><span class="soft">{{if .Using}}used by {{range $i, $a := .Using}}{{if $i}}, {{end}}{{$a}}{{end}}{{else}}not used{{end}}</span></summary>
           <div><form data-post="/api/keys/{{.ID}}"><label>New content<textarea class="key" name="content" rows="5" required placeholder="The saved key is never shown"></textarea></label>
             <div class="row"><button type="submit">Replace</button><button type="button" class="danger" data-delete-key="{{.ID}}">Delete</button></div><div class="msgline" role="status"></div></form></div>

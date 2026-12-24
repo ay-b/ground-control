@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
+
 	"ground-control/internal/store"
 )
 
@@ -34,6 +36,10 @@ type Auth struct {
 	mu     sync.Mutex
 	setup  string // the one-time setup token while there is no account
 	failed map[string][]time.Time
+
+	wa      *webauthn.WebAuthn // set: passkeys are the only way in
+	origin  string
+	pending map[string]ceremony
 }
 
 // New makes the guard.
@@ -49,6 +55,9 @@ func random() string {
 
 // HasAccount reports whether setup is done.
 func (a *Auth) HasAccount() (bool, error) {
+	if a.wa != nil { // passkeys need no account, and /setup stays shut
+		return true, nil
+	}
 	var n int
 	err := a.Store.DB.QueryRow("SELECT count(*) FROM account").Scan(&n)
 	return n > 0, err
@@ -140,6 +149,9 @@ func (a *Auth) forgive(client string) {
 
 // SignIn returns a session token.
 func (a *Auth) SignIn(client, username, password string) (string, error) {
+	if a.wa != nil {
+		return "", errors.New("sign in with a passkey")
+	}
 	if !a.allowed(client) {
 		return "", errLimited
 	}

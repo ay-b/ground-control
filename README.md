@@ -160,6 +160,31 @@ A new agent appears on the dashboard. Its first start takes a while.
 
 **6. Set up Right Hand.** See the next section.
 
+### Sign in with passkeys (optional)
+
+With `GC_PASSKEY_ORIGIN` set, a passkey is the only way in: there is no password and no setup page, and every sign-in needs the device and your fingerprint, face or PIN.
+
+Passkeys need an `https://` address with a certificate the browser trusts, under a host name. An IP address does not work. One way, private to your own devices, is `tailscale serve --bg http://127.0.0.1:8765`.
+
+```sh
+# .env
+GC_HOSTS=127.0.0.1:8765,localhost:8765,box.example.ts.net
+GC_PASSKEY_ORIGIN=https://box.example.ts.net
+```
+
+```sh
+docker compose up -d
+docker exec ground-control /gc enroll   # prints a link: it works once, for 15 minutes
+```
+
+Open the link and create the passkey. The browser can also put it on your phone by a QR code.
+
+- **Another device:** open `/enroll` where you are signed in.
+- **A lost device:** remove its passkey in Settings > Security. All browsers are signed out.
+- **All passkeys lost:** run `gc enroll` again.
+- A passkey belongs to the host name. If the name changes, or after a restore from a backup (passkeys are not in it), enroll again.
+- Switching this on ends the password sign-in and its sessions. Unset the variable to go back.
+
 ## Right Hand
 
 Right Hand is created automatically. It has no repository. Use it as your single point of contact:
