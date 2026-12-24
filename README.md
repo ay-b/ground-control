@@ -203,6 +203,12 @@ Tell agents to **commit and push** their work. Work that is only inside a contai
 
 **Removing a project** (Settings > Projects > Remove project) deletes its container and everything not pushed.
 
+### On a TV or a phone
+
+For a large screen read from across the room there is a TV mode. It turns on by itself on a TV's own browser, and on a screen of 3840 pixels or more shown without scaling (ultrawide monitors are left out). A browser does not tell the physical size of its screen, so if the guess is wrong, sign in and add `?tv=1` (on) or `?tv=0` (off) to the address. A number from 0.5 to 2 sets the size, and `?tv=auto` goes back to guessing. The browser remembers your choice.
+
+On touch screens, buttons and inputs are larger by themselves.
+
 ### Telegram (optional)
 
 Chat with Right Hand from your phone.
