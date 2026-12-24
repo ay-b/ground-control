@@ -174,6 +174,7 @@ sh import/session.sh ~/.claude/projects/<folder>/<id>.jsonl <project>
 - Every project gets its own deploy key with write access. Without `--register-keys` the public keys are printed for you to add.
 - A session is moved only when you name it. Its transcript may hold secrets.
 - The source folder is only read.
+- Docker's default address pools hold about thirty networks, and each agent has one. If agents do not start with "all predefined address pools have been fully subnetted", set `GC_AGENT_SUBNETS=10.213.0.0/16` (a range your host does not use) in `.env`.
 
 ## Right Hand
 

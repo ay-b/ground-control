@@ -13,7 +13,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -314,13 +316,38 @@ func (c *Client) Remove(ctx context.Context, name string) error {
 func (c *Client) EnsureNetwork(ctx context.Context, name, main string, labels map[string]string) error {
 	if err := c.call(ctx, http.MethodGet, "/networks/"+url.PathEscape(name), nil, nil); err != nil {
 		body := map[string]any{"Name": name, "Driver": "bridge", "Labels": labels}
-		if err := c.call(ctx, http.MethodPost, "/networks/create", body, nil, http.StatusConflict); err != nil {
+		if err := c.createNetwork(ctx, body, os.Getenv("GC_AGENT_SUBNETS")); err != nil {
 			return err
 		}
 	}
 	// Docker answers 403 where the container is already on the network.
 	return c.call(ctx, http.MethodPost, "/networks/"+url.PathEscape(name)+"/connect",
 		map[string]any{"Container": main}, nil, http.StatusForbidden, http.StatusConflict)
+}
+
+// createNetwork makes a network. With a /16 range each gets its own /24 of it: Docker's default pools hand out blocks so large
+// that a host has room for only about thirty networks.
+func (c *Client) createNetwork(ctx context.Context, body map[string]any, within string) error {
+	create := func() error {
+		return c.call(ctx, http.MethodPost, "/networks/create", body, nil, http.StatusConflict)
+	}
+	if within == "" {
+		return create()
+	}
+	p, err := netip.ParsePrefix(within)
+	if err != nil || !p.Addr().Is4() || p.Bits() != 16 {
+		return errors.New("GC_AGENT_SUBNETS must be a /16, such as 10.213.0.0/16")
+	}
+	a := p.Masked().Addr().As4()
+	for i := range 256 {
+		a[2] = byte(i)
+		body["IPAM"] = map[string]any{"Config": []map[string]string{{"Subnet": netip.PrefixFrom(netip.AddrFrom4(a), 24).String()}}}
+		var refused *Error
+		if err = create(); err == nil || !errors.As(err, &refused) || !strings.Contains(refused.Error()+refused.Message, "overlap") {
+			return err
+		}
+	}
+	return err
 }
 
 // RemoveNetwork takes main off the network and removes it.
